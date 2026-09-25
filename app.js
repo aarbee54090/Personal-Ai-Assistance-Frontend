@@ -46,6 +46,7 @@ const ICONS = {
   refresh: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><polyline points="21 3 21 8 16 8"/>',
   pin: '<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/>',
   more: '<circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/><circle cx="5" cy="12" r="1" fill="currentColor"/>',
+  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
 };
 
 // Prepends rather than replaces, so buttons keep their text labels.
@@ -322,8 +323,9 @@ function switchToSession(sessionId) {
 
 // ---------- Router ----------
 
-const PAGES = ['today', 'chat', 'news', 'tasks', 'goals', 'notes', 'finance', 'calendar', 'settings'];
+const PAGES = ['gts', 'today', 'chat', 'news', 'tasks', 'goals', 'notes', 'finance', 'calendar', 'settings'];
 const PAGE_TITLES = {
+  gts: 'GTS Dashboard',
   today: 'Today',
   chat: 'Chat',
   news: 'Intelligence',
@@ -341,10 +343,14 @@ const PAGE_TITLES = {
 //   focus: move focus to the page title so screen readers announce the new
 //          page (only for user-initiated navigation)
 function showPage(name, { push = true, focus = false } = {}) {
+  // The dashboard belongs to GTS, so reaching it any way (nav, URL, Back)
+  // switches the workspace there first.
+  if (name === 'gts' && currentWorkspace !== 'gts') setWorkspace('gts');
   const changed = document.getElementById('page-' + name).classList.contains('hidden');
   PAGES.forEach((p) => document.getElementById('page-' + p).classList.toggle('hidden', p !== name));
   document.querySelectorAll('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.page === name));
   document.getElementById('pageTitle').textContent = PAGE_TITLES[name];
+  document.getElementById('workspacePill').classList.toggle('hidden', !WORKSPACE_PAGES.has(name));
   document.title = `${PAGE_TITLES[name]} · Varsha AI`;
   if (push && location.hash !== `#${name}`) history.pushState(null, '', `#${name}`);
   if (changed) document.getElementById('main').scrollTop = 0;
@@ -354,6 +360,7 @@ function showPage(name, { push = true, focus = false } = {}) {
   // The feed can't be scrolled while its page is hidden, so land on the
   // latest message whenever Chat is opened.
   if (name === 'chat') requestAnimationFrame(() => scrollToBottom(false));
+  if (name === 'gts') loadGtsDashboard();
   if (name === 'today') loadTodayPage();
   if (name === 'tasks') loadTasksPage();
   if (name === 'goals') loadGoalsPage();
@@ -366,6 +373,9 @@ function showPage(name, { push = true, focus = false } = {}) {
 document.querySelectorAll('.nav-item[data-page]').forEach((btn) =>
   btn.addEventListener('click', () => showPage(btn.dataset.page, { focus: true }))
 );
+function currentPageName() {
+  return PAGES.find((p) => !document.getElementById('page-' + p).classList.contains('hidden'));
+}
 window.addEventListener('popstate', () => {
   const name = location.hash.slice(1);
   showPage(PAGES.includes(name) ? name : 'today', { push: false });
@@ -410,10 +420,61 @@ document.getElementById('notificationsBtn').addEventListener('click', async () =
   await fetch(`${API}/notifications/read-all`, { method: 'PATCH' });
 });
 
+// ---------- Workspace ----------
+// Personal vs GTS. Filters the Tasks and Goals pages and what Chat sees and
+// creates; Today and Calendar always show every workspace, since both share
+// one day's capacity and one schedule. Remembered per browser.
+
+const WORKSPACE_LABELS = { personal: 'Personal', gts: 'GTS' };
+const WORKSPACE_PAGES = new Set(['chat', 'tasks', 'goals']);
+
+function loadWorkspacePreference() {
+  const stored = localStorage.getItem('workspace');
+  return WORKSPACE_LABELS[stored] ? stored : 'personal';
+}
+let currentWorkspace = loadWorkspacePreference();
+
+// Records from before workspaces existed may come back without the field.
+function workspaceOf(item) {
+  return (item && item.workspace) || 'personal';
+}
+
+function workspaceTagHtml(item) {
+  return workspaceOf(item) === 'gts' ? '<span class="tag tag-workspace-gts">GTS</span>' : '';
+}
+
+function applyWorkspaceUi() {
+  document.querySelectorAll('#workspaceTabs .filter-tab').forEach((b) =>
+    b.classList.toggle('active', b.dataset.workspace === currentWorkspace)
+  );
+  const pill = document.getElementById('workspacePill');
+  pill.textContent = WORKSPACE_LABELS[currentWorkspace];
+  pill.classList.toggle('is-gts', currentWorkspace === 'gts');
+  document.getElementById('gtsNavItem').classList.toggle('hidden', currentWorkspace !== 'gts');
+  document.getElementById('messageInput').placeholder = `Ask Varsha anything… (${WORKSPACE_LABELS[currentWorkspace]})`;
+}
+
+function setWorkspace(ws) {
+  if (ws === currentWorkspace) return;
+  currentWorkspace = ws;
+  localStorage.setItem('workspace', ws);
+  // Drop the old workspace's caches now, so the task modal can't offer its
+  // goals in the moment before the reload below lands.
+  cachedGoals = [];
+  cachedTasksAll = [];
+  applyWorkspaceUi();
+  if (ws !== 'gts' && currentPageName() === 'gts') showPage('today'); // its nav item just disappeared
+  refreshAllTaskViews();
+  showToast(`Switched to ${WORKSPACE_LABELS[ws]}.`);
+}
+document.querySelectorAll('#workspaceTabs .filter-tab').forEach((btn) =>
+  btn.addEventListener('click', () => setWorkspace(btn.dataset.workspace))
+);
+
 // ---------- Shared state ----------
 
-let cachedGoals = [];
-let cachedTasksAll = [];
+let cachedGoals = []; // active goals in the current workspace
+let cachedTasksAll = []; // every task in the current workspace
 let cachedCapacityHours = null;
 
 function populateTaskGoalSelect(select, goals, currentValue) {
@@ -431,7 +492,28 @@ function populateTaskGoalSelect(select, goals, currentValue) {
 // tasks list at once -- reload everything that could be affected rather
 // than tracking exactly which page needs which refresh.
 async function refreshAllTaskViews() {
-  await Promise.all([loadTodayPage(), loadTasksPage(), loadGoalsPage()]);
+  await Promise.all([
+    loadTodayPage(),
+    loadTasksPage(),
+    loadGoalsPage(),
+    currentWorkspace === 'gts' ? loadGtsDashboard() : null,
+  ]);
+}
+
+// Opens the edit modal from just an id. The cache only holds the current
+// workspace, so anything else is fetched in full -- opening the modal with a
+// partial task would save blanks over its real impact/effort/deadline.
+async function openTaskModalById(id) {
+  let task = cachedTasksAll.find((t) => t._id === id);
+  if (!task) {
+    try {
+      task = await apiGet(`${API}/tasks/${id}`);
+    } catch (err) {
+      showToast("Couldn't load that task — try again.", 'danger');
+      return;
+    }
+  }
+  openTaskModal(task);
 }
 
 // ================================================================
@@ -456,10 +538,11 @@ async function loadTodayPage() {
     fetch(`${API}/tasks/pending`),
     fetch(`${API}/goals?status=active`),
   ]);
+  // Today spans every workspace; only the task-modal goal cache is narrowed.
   const schedule = await scheduleRes.json();
   const pendingTasks = await pendingRes.json();
   const goals = await goalsRes.json();
-  cachedGoals = goals;
+  cachedGoals = goals.filter((g) => workspaceOf(g) === currentWorkspace);
 
   renderTodayStats(schedule, pendingTasks, goals);
   renderScheduleTimeline(schedule);
@@ -569,6 +652,7 @@ function renderScheduleTimeline(schedule) {
           <div class="timeline-time">${fmtBlockTime(b.start)} – ${fmtBlockTime(b.end)} · ${durationMin} min</div>
           <div class="timeline-title">${escapeHtml(b.title || '(untitled)')}</div>
           <div class="timeline-tags">
+            ${workspaceTagHtml(b)}
             ${impactTag ? `<span class="tag ${impactTag.cls}">${impactTag.label}</span>` : ''}
             <span class="tag ${energyTag.cls}">${energyTag.label}</span>
           </div>
@@ -602,8 +686,7 @@ function renderScheduleTimeline(schedule) {
   container.querySelectorAll('[data-action="edit"]').forEach((btn) => {
     btn.addEventListener('click', () => {
       closeAllMenus();
-      const task = cachedTasksAll.find((t) => t._id === btn.dataset.id);
-      openTaskModal(task || { _id: btn.dataset.id, title: btn.dataset.title });
+      openTaskModalById(btn.dataset.id);
     });
   });
   container.querySelectorAll('[data-action="complete"]').forEach((btn) => {
@@ -643,21 +726,23 @@ function renderUnscheduled(schedule) {
   items.forEach((u) => {
     const li = document.createElement('li');
     li.className = 'unscheduled-item';
-    li.innerHTML = `<span class="u-title">${escapeHtml(u.title || '(untitled)')}</span><span class="u-reason">${escapeHtml(u.reason || '')}</span>`;
+    li.innerHTML = `<span class="u-title">${escapeHtml(u.title || '(untitled)')} ${workspaceTagHtml(u)}</span><span class="u-reason">${escapeHtml(u.reason || '')}</span>`;
     ul.appendChild(li);
   });
   container.appendChild(ul);
 }
 
-async function runPlanDay() {
-  const btn = document.getElementById('planDayBtn');
+// Shared by every "Plan my day" button (Today, GTS Dashboard, empty states);
+// the clicked one shows the busy state.
+async function runPlanDay(e) {
+  const btn = e && e.currentTarget instanceof HTMLButtonElement ? e.currentTarget : document.getElementById('planDayBtn');
   const label = btn.querySelector('.btn-label');
   const prevText = label.textContent;
   btn.disabled = true;
   label.textContent = 'Planning…';
   try {
     await fetch(`${API}/schedule/today/recalculate`, { method: 'POST' });
-    await loadTodayPage();
+    await Promise.all([loadTodayPage(), currentWorkspace === 'gts' ? loadGtsDashboard() : null]);
     showToast('Today has been planned.');
   } catch (err) {
     showToast('Could not plan your day — try again.', 'danger');
@@ -674,8 +759,28 @@ document.getElementById('heroNewTaskBtn').addEventListener('click', () => openTa
 // ================================================================
 
 let editingTaskId = null;
+let editingTask = null; // as it was when the modal opened, for change detection
 let selectedWeekdays = new Set();
 let recurToggleOn = false;
+
+// The goal list always matches the workspace picked in the modal, which can
+// differ from the current one (editing a Today block from the other
+// workspace, or moving a task across).
+async function fillTaskGoalSelect(ws, currentValue) {
+  const select = document.getElementById('tmGoal');
+  let goals = cachedGoals;
+  if (ws !== currentWorkspace) {
+    populateTaskGoalSelect(select, [], '');
+    try {
+      goals = await apiGet(`${API}/goals?status=active&workspace=${ws}`);
+    } catch (err) {
+      goals = [];
+    }
+    if (document.getElementById('tmWorkspace').value !== ws) return; // switched again meanwhile
+  }
+  populateTaskGoalSelect(select, goals, currentValue);
+}
+document.getElementById('tmWorkspace').addEventListener('change', (e) => fillTaskGoalSelect(e.target.value, ''));
 
 function setRecurToggle(on) {
   recurToggleOn = on;
@@ -705,11 +810,14 @@ document.querySelectorAll('#tmWeekdayPicker .weekday-chip').forEach((chip) => {
 
 function openTaskModal(task) {
   editingTaskId = task ? task._id : null;
+  editingTask = task || null;
   document.getElementById('taskModalTitle').textContent = task ? 'Edit task' : 'New task';
   document.getElementById('tmSaveBtn').textContent = task ? 'Save changes' : 'Create task';
   document.getElementById('tmDeleteBtn').style.display = task ? 'inline-flex' : 'none';
 
-  populateTaskGoalSelect(document.getElementById('tmGoal'), cachedGoals, task ? task.goalId : '');
+  const ws = task ? workspaceOf(task) : currentWorkspace;
+  document.getElementById('tmWorkspace').value = ws;
+  fillTaskGoalSelect(ws, task ? task.goalId : '');
   document.getElementById('tmTitle').value = task ? task.title || '' : '';
   document.getElementById('tmImpact').value = task && task.impact ? String(task.impact) : '';
   document.getElementById('tmEffort').value = task && task.effortMinutes ? task.effortMinutes : '';
@@ -738,6 +846,7 @@ function openTaskModal(task) {
 function closeTaskModal() {
   document.getElementById('taskModalBackdrop').classList.add('hidden');
   editingTaskId = null;
+  editingTask = null;
 }
 document.getElementById('taskModalClose').addEventListener('click', closeTaskModal);
 document.getElementById('tmCancelBtn').addEventListener('click', closeTaskModal);
@@ -756,7 +865,8 @@ document.getElementById('tmSaveBtn').addEventListener('click', (e) => withBusy(e
   const energyVal = document.getElementById('tmEnergy').value;
   const statusVal = document.getElementById('tmStatus').value;
 
-  const payload = { title, goalId };
+  const workspace = document.getElementById('tmWorkspace').value;
+  const payload = { title, goalId, workspace };
   if (impactVal) payload.impact = Number(impactVal);
   if (effortVal) payload.effortMinutes = Number(effortVal);
   payload.deadline = deadlineVal ? new Date(deadlineVal).toISOString() : null;
@@ -769,11 +879,14 @@ document.getElementById('tmSaveBtn').addEventListener('click', (e) => withBusy(e
       }
       await apiSend(`${API}/tasks/${editingTaskId}`, 'PATCH', payload);
 
-      const original = cachedTasksAll.find((t) => t._id === editingTaskId);
+      const original = editingTask;
       if (original && original.status !== statusVal) {
         await apiSend(`${API}/tasks/${editingTaskId}/status`, 'PATCH', { status: statusVal });
       }
-      showToast('Task updated.');
+      // Moving it out of the current workspace makes it vanish from the list,
+      // so say where it went.
+      const moved = original && workspaceOf(original) !== workspace;
+      showToast(moved ? `Task moved to ${WORKSPACE_LABELS[workspace]}.` : 'Task updated.');
     } else {
       if (recurToggleOn) {
         payload.recurrence = { enabled: true, frequency: document.getElementById('tmRecurFrequency').value, days: [...selectedWeekdays] };
@@ -781,7 +894,7 @@ document.getElementById('tmSaveBtn').addEventListener('click', (e) => withBusy(e
         payload.status = statusVal;
       }
       await apiSend(`${API}/tasks`, 'POST', payload);
-      showToast('Task created.');
+      showToast(workspace === currentWorkspace ? 'Task created.' : `Task created in ${WORKSPACE_LABELS[workspace]}.`);
     }
     closeTaskModal();
     refreshAllTaskViews();
@@ -808,8 +921,10 @@ let taskFilter = 'all';
 let taskSearch = '';
 
 async function loadTasksPageData() {
-  const res = await fetch(`${API}/tasks`);
-  cachedTasksAll = await res.json();
+  const ws = currentWorkspace;
+  const res = await fetch(`${API}/tasks?workspace=${ws}`);
+  const tasks = await res.json();
+  if (ws === currentWorkspace) cachedTasksAll = tasks; // drop a reply that lost a race with a workspace switch
 }
 async function loadTasksPage() {
   await loadTasksPageData();
@@ -853,7 +968,7 @@ function renderTaskList() {
     const hasAny = cachedTasksAll.some((t) => t.status !== 'template');
     container.innerHTML = emptyStateHtml({
       icon: 'check',
-      title: hasAny ? 'No tasks match' : 'No tasks yet',
+      title: hasAny ? 'No tasks match' : `No ${WORKSPACE_LABELS[currentWorkspace]} tasks yet`,
       message: hasAny ? 'Try a different filter or search.' : "Add your first task and I'll help plan your day.",
       actionLabel: hasAny ? null : 'Create task',
       actionId: 'tasksEmptyCreateBtn',
@@ -916,9 +1031,15 @@ document.getElementById('taskSearchInput').addEventListener('input', (e) => {
 // ================================================================
 
 async function loadGoalsPage() {
-  const [goalsRes, tasksRes] = await Promise.all([fetch(`${API}/goals?status=active`), fetch(`${API}/tasks`)]);
-  cachedGoals = await goalsRes.json();
+  const ws = currentWorkspace;
+  const [goalsRes, tasksRes] = await Promise.all([
+    fetch(`${API}/goals?status=active&workspace=${ws}`),
+    fetch(`${API}/tasks?workspace=${ws}`),
+  ]);
+  const goals = await goalsRes.json();
   const allTasks = await tasksRes.json();
+  if (ws !== currentWorkspace) return; // a workspace switch already started a fresher load
+  cachedGoals = goals;
   renderGoalGrid(cachedGoals, allTasks);
 }
 
@@ -929,7 +1050,7 @@ function renderGoalGrid(goals, allTasks) {
   if (!goals.length) {
     container.innerHTML = emptyStateHtml({
       icon: 'target',
-      title: 'No goals yet',
+      title: `No ${WORKSPACE_LABELS[currentWorkspace]} goals yet`,
       message: 'Create your first goal to start tracking progress.',
       actionLabel: 'New goal',
       actionId: 'goalsEmptyCreateBtn',
@@ -981,6 +1102,7 @@ function renderGoalGrid(goals, allTasks) {
 }
 
 function openGoalModal() {
+  document.getElementById('goalModalTitle').textContent = `New ${WORKSPACE_LABELS[currentWorkspace]} goal`;
   document.getElementById('goalModalBackdrop').classList.remove('hidden');
 }
 function closeGoalModal() {
@@ -1001,16 +1123,248 @@ document.getElementById('gmSaveBtn').addEventListener('click', (e) => withBusy(e
   try {
     await apiSend(`${API}/goals`, 'POST', {
       title,
+      workspace: currentWorkspace,
       definitionOfDone: document.getElementById('gmDescription').value.trim(),
       weight: document.getElementById('gmWeight').value,
     });
     closeGoalModal();
     showToast('Goal created.');
     loadGoalsPage();
+    if (currentWorkspace === 'gts') loadGtsDashboard();
   } catch (err) {
     showToast('Something went wrong creating that goal.', 'danger');
   }
 }));
+
+// ================================================================
+// GTS DASHBOARD
+// ================================================================
+// Only reachable in the GTS workspace. Everything comes from one
+// GET /dashboard call; its schedule is today's shared plan narrowed to GTS
+// blocks, so the numbers here always agree with the Today page.
+
+const GTS_PRIORITY_LIMIT = 6;
+
+function blockMinutes(b) {
+  return Math.round((new Date(b.end) - new Date(b.start)) / 60000);
+}
+
+async function loadGtsDashboard() {
+  document.getElementById('gtsDate').textContent = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+  let data;
+  try {
+    data = await apiGet(`${API}/dashboard?workspace=gts`);
+  } catch (err) {
+    renderGtsDashboardUnavailable();
+    return;
+  }
+  if (currentWorkspace !== 'gts') return; // switched away while it loaded
+  const goalById = new Map(data.goals.map((g) => [g.goal._id, g.goal]));
+  renderGtsStats(data);
+  renderGtsSchedule(data.schedule);
+  renderGtsPriorities(data.pending, data.schedule.blocks, goalById);
+  renderGtsGoals(data.goals);
+}
+
+// Most likely cause: the deployed backend predates GET /dashboard.
+function renderGtsDashboardUnavailable() {
+  const container = document.getElementById('gtsScheduleContainer');
+  container.innerHTML = emptyStateHtml({
+    icon: 'alert',
+    title: "Couldn't load the dashboard",
+    message: 'Check that the backend is running and up to date, then reopen this page.',
+  });
+  renderIcons(container);
+  document.getElementById('gtsPriorityContainer').innerHTML = '';
+  document.getElementById('gtsGoalsContainer').innerHTML = '';
+}
+
+function renderGtsStats({ schedule, pending, completed, goals }) {
+  const gtsMinutes = schedule.blocks.reduce((sum, b) => sum + blockMinutes(b), 0);
+  document.getElementById('gtsStatTime').textContent = fmtDuration(gtsMinutes);
+  document.getElementById('gtsStatTimeLabel').textContent = schedule.generatedAt
+    ? `GTS today · of ${fmtDuration(schedule.plannedMinutes)} planned`
+    : "Today isn't planned yet";
+
+  const overdue = pending.filter(({ task }) => isOverdue(task)).length;
+  document.getElementById('gtsStatPending').textContent = pending.length;
+  document.getElementById('gtsStatPendingLabel').textContent = overdue ? `Pending · ${overdue} overdue` : 'Pending tasks';
+
+  document.getElementById('gtsStatDone').textContent = completed.week;
+  document.getElementById('gtsStatDoneLabel').textContent = `Done this week · ${completed.today} today`;
+
+  const stale = goals.filter((g) => g.stale).length;
+  document.getElementById('gtsStatGoals').textContent = goals.length;
+  document.getElementById('gtsStatGoalsLabel').textContent = stale ? `Active goals · ${stale} stale` : 'Active goals';
+}
+
+function renderGtsSchedule(schedule) {
+  const container = document.getElementById('gtsScheduleContainer');
+  const { blocks, unscheduled } = schedule;
+  document.getElementById('gtsScheduleBadge').textContent = `${blocks.length} block${blocks.length === 1 ? '' : 's'}`;
+  container.innerHTML = '';
+
+  if (!blocks.length) {
+    container.innerHTML = !schedule.generatedAt
+      ? emptyStateHtml({
+          icon: 'calendar',
+          title: "Today isn't planned yet",
+          message: 'Plan your day to see where GTS work fits around everything else.',
+          actionLabel: 'Plan my day',
+          actionId: 'gtsEmptyPlanBtn',
+        })
+      : emptyStateHtml({
+          icon: 'calendar',
+          title: 'No GTS work scheduled today',
+          message: unscheduled.length ? "GTS tasks are pending but didn't fit today's hours." : 'Add a GTS task, then plan your day.',
+        });
+  } else {
+    const timeline = document.createElement('div');
+    timeline.className = 'timeline';
+    blocks.forEach((b) => {
+      const fixed = b.reason === 'fixed commitment';
+      const item = document.createElement('div');
+      item.className = 'timeline-item';
+      item.innerHTML = `
+        <div class="timeline-rail"><div class="timeline-dot${fixed ? ' fixed' : ''}"></div><div class="timeline-line"></div></div>
+        <div class="timeline-content">
+          <div>
+            <div class="timeline-time">${fmtBlockTime(b.start)} – ${fmtBlockTime(b.end)} · ${blockMinutes(b)} min</div>
+            <div class="timeline-title" role="button" tabindex="0" data-id="${b.taskId}" aria-label="Edit task: ${escapeHtml(b.title || 'untitled')}">${escapeHtml(b.title || '(untitled)')}</div>
+            ${fixed ? '<div class="timeline-tags"><span class="badge">Fixed commitment</span></div>' : ''}
+          </div>
+        </div>
+      `;
+      timeline.appendChild(item);
+    });
+    container.appendChild(timeline);
+  }
+
+  if (unscheduled.length) {
+    const head = document.createElement('p');
+    head.className = 'dash-subhead';
+    head.textContent = "Didn't fit today";
+    const ul = document.createElement('ul');
+    ul.className = 'unscheduled-list';
+    unscheduled.forEach((u) => {
+      const li = document.createElement('li');
+      li.className = 'unscheduled-item';
+      li.innerHTML = `<span class="u-title">${escapeHtml(u.title || '(untitled)')}</span><span class="u-reason">${escapeHtml(u.reason || '')}</span>`;
+      ul.appendChild(li);
+    });
+    container.append(head, ul);
+  }
+
+  renderIcons(container);
+  const planBtn = document.getElementById('gtsEmptyPlanBtn');
+  if (planBtn) planBtn.addEventListener('click', runPlanDay);
+  container.querySelectorAll('.timeline-title[data-id]').forEach((el) =>
+    el.addEventListener('click', () => openTaskModalById(el.dataset.id))
+  );
+}
+
+function renderGtsPriorities(pending, blocks, goalById) {
+  const container = document.getElementById('gtsPriorityContainer');
+  container.innerHTML = '';
+
+  if (!pending.length) {
+    container.innerHTML = emptyStateHtml({
+      icon: 'check',
+      title: 'Nothing pending for GTS',
+      message: 'Add the next thing the business needs from you.',
+      actionLabel: 'New task',
+      actionId: 'gtsEmptyNewTaskBtn',
+    });
+    renderIcons(container);
+    document.getElementById('gtsEmptyNewTaskBtn').addEventListener('click', () => openTaskModal());
+    return;
+  }
+
+  const startByTaskId = new Map(blocks.map((b) => [b.taskId, b.start]));
+  const list = document.createElement('div');
+  list.className = 'task-list';
+  pending.slice(0, GTS_PRIORITY_LIMIT).forEach(({ task: t }) => {
+    const goal = t.goalId ? goalById.get(t.goalId) : null;
+    const metaParts = [goal ? escapeHtml(splitGoalTitle(goal).title) : 'Standalone'];
+    if (t.effortMinutes) metaParts.push(`${t.effortMinutes} min`);
+    const start = startByTaskId.get(t._id);
+    if (start) metaParts.push(`Today ${fmtBlockTime(start)}`);
+    const card = document.createElement('div');
+    card.className = 'task-card';
+    card.innerHTML = `
+      <button class="task-check" data-id="${t._id}" role="checkbox" aria-checked="false" aria-label="Completed: ${escapeHtml(t.title)}"></button>
+      <div class="task-card-body">
+        <div class="task-card-title" role="button" tabindex="0" aria-label="Edit task: ${escapeHtml(t.title)}">${escapeHtml(t.title)}</div>
+        <div class="task-card-meta">${metaParts.join(' · ')}</div>
+      </div>
+      <span class="task-card-due${isOverdue(t) ? ' overdue' : ''}">${dueLabel(t)}</span>
+    `;
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.task-check')) return;
+      openTaskModal(t);
+    });
+    card.querySelector('.task-check').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await fetch(`${API}/tasks/${t._id}/status`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ status: 'done' }) });
+      showToast('Task marked complete.');
+      refreshAllTaskViews();
+    });
+    list.appendChild(card);
+  });
+  container.appendChild(list);
+
+  if (pending.length > GTS_PRIORITY_LIMIT) {
+    const caption = document.createElement('p');
+    caption.className = 'dash-caption';
+    caption.textContent = `Top ${GTS_PRIORITY_LIMIT} of ${pending.length}, highest priority first.`;
+    container.appendChild(caption);
+  }
+}
+
+function renderGtsGoals(goals) {
+  const container = document.getElementById('gtsGoalsContainer');
+  if (!goals.length) {
+    container.innerHTML = emptyStateHtml({
+      icon: 'target',
+      title: 'No GTS goals yet',
+      message: "Goals give GTS tasks their priority weight, so the planner knows what matters most.",
+      actionLabel: 'New goal',
+      actionId: 'gtsEmptyNewGoalBtn',
+    });
+    renderIcons(container);
+    document.getElementById('gtsEmptyNewGoalBtn').addEventListener('click', openGoalModal);
+    return;
+  }
+
+  container.innerHTML = `<div class="dash-goal-list">${goals
+    .map(({ goal, total, done, stale }) => {
+      const { title } = splitGoalTitle(goal);
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      return `
+        <div class="dash-goal">
+          <div class="dash-goal-top">
+            <span class="dash-goal-title">${escapeHtml(title)}</span>
+            <span class="badge badge-primary">${escapeHtml(goal.weight)}</span>
+          </div>
+          <div class="goal-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${escapeHtml(title)} progress"><div class="goal-progress-fill" style="width:${pct}%"></div></div>
+          <div class="goal-card-stats">
+            <span>${done} of ${total} task${total === 1 ? '' : 's'} done</span>
+            ${stale ? '<span class="dash-stale">No activity in 3+ weeks</span>' : ''}
+          </div>
+        </div>
+      `;
+    })
+    .join('')}</div>`;
+}
+
+document.getElementById('gtsNewTaskBtn').addEventListener('click', () => openTaskModal());
+document.getElementById('gtsPlanDayBtn').addEventListener('click', runPlanDay);
+document.getElementById('gtsAllTasksBtn').addEventListener('click', () => showPage('tasks', { focus: true }));
+document.getElementById('gtsAllGoalsBtn').addEventListener('click', () => showPage('goals', { focus: true }));
 
 // ================================================================
 // INTELLIGENCE FEED
@@ -1787,6 +2141,7 @@ async function loadCalendarPage() {
         <div>
           <div class="timeline-time">${fmtBlockTime(b.start)} – ${fmtBlockTime(b.end)}</div>
           <div class="timeline-title">${escapeHtml(b.title || '(untitled)')}</div>
+          ${workspaceTagHtml(b)}
           ${b.reason === 'fixed commitment' ? '<span class="badge">Fixed commitment</span>' : ''}
         </div>
       </div>
@@ -2046,7 +2401,7 @@ async function sendTextMessage(text) {
   scrollToBottom(true);
   let data;
   try {
-    data = await apiSend(`${API}/messages`, 'POST', { text, sessionId: currentSessionId });
+    data = await apiSend(`${API}/messages`, 'POST', { text, sessionId: currentSessionId, workspace: currentWorkspace });
   } catch (err) {
     const pending = [...feedEl.querySelectorAll('.bubble.user.pending')].find((p) => p.textContent === text);
     if (pending) pending.remove();
@@ -2764,6 +3119,7 @@ document.getElementById('wakePill').addEventListener('click', () => {
 
 renderIcons(document);
 renderTodayHeader();
+applyWorkspaceUi();
 // Open the page named in the URL (#tasks, #finance...), e.g. after a refresh.
 const initialPage = location.hash.slice(1);
 if (PAGES.includes(initialPage) && initialPage !== 'today') showPage(initialPage, { push: false });

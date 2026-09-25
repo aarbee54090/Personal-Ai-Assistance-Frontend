@@ -22,6 +22,7 @@
   --primary-soft: rgba(124, 58, 237, 0.18);
   --primary-text: #c4b5fd;   /* violet text/icons on dark: 10.2:1 */
   --accent: #22d3ee;         /* cyan: links + secondary highlights, 10.6:1 */
+  --accent-soft: rgba(34, 211, 238, 0.12);
   --focus-ring: #a78bfa;
 
   --success: #22c55e;
@@ -191,6 +192,21 @@ input, select, textarea { font-family: inherit; color: inherit; }
 .nav-item .icon { opacity: 0.9; }
 
 .sidebar-footer { border-top: 1px solid var(--border); padding-top: var(--space-3); margin-top: var(--space-3); }
+
+/* ---------- Workspace switch ---------- */
+.workspace-switch { padding: 0 var(--space-2) var(--space-4); }
+.workspace-switch-label {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--text-tertiary); margin-bottom: 6px;
+}
+.workspace-tabs .filter-tab { flex: 1; }
+/* Shown next to the page title only on pages the workspace filters. */
+.workspace-pill {
+  font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+  background: var(--surface-2); color: var(--text-secondary); border: 1px solid var(--border);
+}
+.workspace-pill.is-gts { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.tag-workspace-gts { background: var(--accent-soft); color: var(--accent); }
 
 /* ---------- Mobile sidebar drawer ---------- */
 .sidebar-backdrop {
@@ -446,6 +462,21 @@ input, select, textarea { font-family: inherit; color: inherit; }
 .unscheduled-item .u-title { color: var(--text); font-weight: 500; }
 .unscheduled-item .u-reason { color: var(--text-secondary); }
 .all-fit-message { font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: var(--space-2); }
+
+/* ---------- GTS Dashboard ---------- */
+.dashboard-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.dash-subhead { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: var(--space-4) 0 var(--space-2); }
+.dash-caption { font-size: 12px; color: var(--text-tertiary); margin: var(--space-3) 0 0; }
+.dash-goal-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-3); }
+.dash-goal {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2);
+}
+.dash-goal-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+.dash-goal-title { font-size: 13.5px; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+/* The default track colour matches .dash-goal's own background. */
+.dash-goal .goal-progress-track { background: var(--border-strong); }
+.dash-stale { color: var(--warning-text); }
 
 /* ---------- Empty states ---------- */
 .empty-state {
@@ -960,7 +991,7 @@ input, select, textarea { font-family: inherit; color: inherit; }
 /* ---------- Responsive ---------- */
 @media (max-width: 1024px) {
   .summary-grid { grid-template-columns: repeat(2, 1fr); }
-  .finance-layout { grid-template-columns: minmax(0, 1fr); }
+  .finance-layout, .dashboard-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 860px) {

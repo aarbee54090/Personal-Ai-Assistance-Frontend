@@ -26,8 +26,17 @@
         </div>
       </div>
 
+      <div class="workspace-switch">
+        <div class="workspace-switch-label" id="workspaceSwitchLabel">Workspace</div>
+        <div class="filter-tabs workspace-tabs" id="workspaceTabs" role="group" aria-labelledby="workspaceSwitchLabel">
+          <button type="button" class="filter-tab active" data-workspace="personal">Personal</button>
+          <button type="button" class="filter-tab" data-workspace="gts">GTS</button>
+        </div>
+      </div>
+
       <nav class="nav-list" aria-label="Main">
         <ul class="nav-ul">
+        <li id="gtsNavItem" class="hidden"><button class="nav-item" data-page="gts" data-icon="briefcase">GTS Dashboard</button></li>
         <li><button class="nav-item active" data-page="today" data-icon="home">Today</button></li>
         <li><button class="nav-item" data-page="chat" data-icon="chat">Chat</button></li>
         <li><button class="nav-item" data-page="news" data-icon="news">Intelligence</button></li>
@@ -49,6 +58,7 @@
         <div class="topbar-left">
           <button id="menuToggleBtn" class="menu-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false" data-icon="menu"></button>
           <h1 class="page-title" id="pageTitle" tabindex="-1">Today</h1>
+          <span class="workspace-pill hidden" id="workspacePill"></span>
         </div>
         <div class="topbar-right">
           <button type="button" class="wake-pill hidden" id="wakePill"><span class="wake-dot"></span><span class="wake-pill-label"></span></button>
@@ -109,6 +119,68 @@
               <span class="badge" id="unscheduledCountBadge">0 tasks</span>
             </div>
             <div id="unscheduledContainer"></div>
+          </div>
+        </section>
+
+        <!-- ---------- GTS Dashboard ---------- -->
+        <section class="page hidden" id="page-gts">
+          <div class="hero">
+            <div>
+              <p class="hero-greeting">GTS today</p>
+              <p class="hero-date" id="gtsDate">—</p>
+            </div>
+            <div class="page-header-actions">
+              <button class="btn btn-secondary" id="gtsNewTaskBtn" data-icon="plus"><span class="btn-label">New task</span></button>
+              <button class="btn btn-primary" id="gtsPlanDayBtn" data-icon="calendar"><span class="btn-label">Plan my day</span></button>
+            </div>
+          </div>
+
+          <div class="summary-grid">
+            <div class="summary-card">
+              <div class="summary-card-icon tone-primary" data-icon="clock"></div>
+              <div class="summary-card-value" id="gtsStatTime">0h 0m</div>
+              <div class="summary-card-label" id="gtsStatTimeLabel">GTS time today</div>
+            </div>
+            <div class="summary-card">
+              <div class="summary-card-icon tone-warning" data-icon="check"></div>
+              <div class="summary-card-value" id="gtsStatPending">0</div>
+              <div class="summary-card-label" id="gtsStatPendingLabel">Pending tasks</div>
+            </div>
+            <div class="summary-card">
+              <div class="summary-card-icon tone-success" data-icon="checkCircle"></div>
+              <div class="summary-card-value" id="gtsStatDone">0</div>
+              <div class="summary-card-label" id="gtsStatDoneLabel">Done this week</div>
+            </div>
+            <div class="summary-card">
+              <div class="summary-card-icon tone-primary" data-icon="target"></div>
+              <div class="summary-card-value" id="gtsStatGoals">0</div>
+              <div class="summary-card-label" id="gtsStatGoalsLabel">Active goals</div>
+            </div>
+          </div>
+
+          <div class="dashboard-layout">
+            <div class="card">
+              <div class="card-header">
+                <h2>Today's GTS work</h2>
+                <span class="badge" id="gtsScheduleBadge">—</span>
+              </div>
+              <div id="gtsScheduleContainer"></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <h2>Priorities</h2>
+                <button class="btn btn-ghost btn-sm" id="gtsAllTasksBtn">All tasks</button>
+              </div>
+              <div id="gtsPriorityContainer"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Goals</h2>
+              <button class="btn btn-ghost btn-sm" id="gtsAllGoalsBtn">All goals</button>
+            </div>
+            <div id="gtsGoalsContainer"></div>
           </div>
         </section>
 
@@ -377,9 +449,18 @@
           <label for="tmTitle">Title *</label>
           <input type="text" id="tmTitle" placeholder="e.g. Reply to WhatsApp leads" />
         </div>
-        <div class="field">
-          <label for="tmGoal">Goal</label>
-          <select id="tmGoal"><option value="">No goal</option></select>
+        <div class="field-row">
+          <div class="field">
+            <label for="tmWorkspace">Workspace</label>
+            <select id="tmWorkspace">
+              <option value="personal">Personal</option>
+              <option value="gts">GTS</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tmGoal">Goal</label>
+            <select id="tmGoal"><option value="">No goal</option></select>
+          </div>
         </div>
         <div class="field-row">
           <div class="field">
