@@ -36,7 +36,11 @@
 
       <nav class="nav-list" aria-label="Main">
         <ul class="nav-ul">
-        <li id="gtsNavItem" class="hidden"><button class="nav-item" data-page="gts" data-icon="briefcase">GTS Dashboard</button></li>
+        <li class="gts-nav hidden"><button class="nav-item" data-page="gts" data-icon="briefcase">GTS Dashboard</button></li>
+        <li class="gts-nav hidden"><button class="nav-item" data-page="leads" data-icon="users">Leads</button></li>
+        <li class="gts-nav hidden"><button class="nav-item" data-page="content" data-icon="megaphone">Content</button></li>
+        <li class="gts-nav hidden"><button class="nav-item" data-page="products" data-icon="tag">Products</button></li>
+        <li class="gts-nav nav-divider hidden" aria-hidden="true"></li>
         <li><button class="nav-item active" data-page="today" data-icon="home">Today</button></li>
         <li><button class="nav-item" data-page="chat" data-icon="chat">Chat</button></li>
         <li><button class="nav-item" data-page="news" data-icon="news">Intelligence</button></li>
@@ -130,9 +134,18 @@
               <p class="hero-date" id="gtsDate">—</p>
             </div>
             <div class="page-header-actions">
+              <button class="btn btn-ghost" id="gtsProfileBtn" data-icon="settings"><span class="btn-label">Business profile</span></button>
               <button class="btn btn-secondary" id="gtsNewTaskBtn" data-icon="plus"><span class="btn-label">New task</span></button>
               <button class="btn btn-primary" id="gtsPlanDayBtn" data-icon="calendar"><span class="btn-label">Plan my day</span></button>
             </div>
+          </div>
+
+          <div class="notice-card hidden" id="gtsProfileNotice">
+            <div>
+              <strong>Tell the assistant about GTS.</strong>
+              <span>Your products, customers, locations and brand voice go into every content plan, SEO draft and lead search.</span>
+            </div>
+            <button class="btn btn-primary btn-sm" id="gtsProfileNoticeBtn">Fill in business profile</button>
           </div>
 
           <div class="summary-grid">
@@ -175,6 +188,49 @@
             </div>
           </div>
 
+          <div class="dashboard-layout">
+            <div class="card">
+              <div class="card-header">
+                <h2>Sales</h2>
+                <button class="btn btn-ghost btn-sm" data-goto="leads">All leads</button>
+              </div>
+              <div class="dash-kpis" id="gtsSalesKpis"></div>
+              <p class="dash-subhead">Follow-ups due</p>
+              <div id="gtsFollowUps"></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <h2>Sales funnel</h2>
+                <span class="badge" id="gtsFunnelBadge">—</span>
+              </div>
+              <p class="dash-caption dash-caption-top">How far every lead has got, including ones later lost.</p>
+              <div id="gtsFunnel"></div>
+            </div>
+          </div>
+
+          <div class="dashboard-layout">
+            <div class="card">
+              <div class="card-header">
+                <h2>Content</h2>
+                <button class="btn btn-ghost btn-sm" data-goto="content">All content</button>
+              </div>
+              <div class="dash-kpis" id="gtsContentKpis"></div>
+              <p class="dash-subhead">Ready for creation</p>
+              <div id="gtsReadyContent"></div>
+              <p class="dash-subhead">Going out this week</p>
+              <div id="gtsUpcomingContent"></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <h2>Product SEO</h2>
+                <button class="btn btn-ghost btn-sm" data-goto="products">All products</button>
+              </div>
+              <div class="dash-kpis" id="gtsSeoKpis"></div>
+              <p class="dash-subhead">Needs work</p>
+              <div id="gtsSeoList"></div>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-header">
               <h2>Goals</h2>
@@ -182,6 +238,76 @@
             </div>
             <div id="gtsGoalsContainer"></div>
           </div>
+        </section>
+
+        <!-- ---------- GTS Leads ---------- -->
+        <section class="page hidden" id="page-leads">
+          <div class="page-header">
+            <div>
+              <h2>Leads</h2>
+              <p>Teams, clubs and schools that could order from GTS. You review and contact them — nothing is sent automatically.</p>
+            </div>
+            <div class="page-header-actions">
+              <button class="btn btn-secondary" id="leadsResearchBtn" data-icon="sparkle"><span class="btn-label">Find leads</span></button>
+              <button class="btn btn-primary" id="leadsNewBtn" data-icon="plus"><span class="btn-label">Add lead</span></button>
+            </div>
+          </div>
+          <div class="filter-bar">
+            <div class="filter-tabs scroll-tabs" id="leadFilterTabs" role="group" aria-label="Filter leads">
+              <button class="filter-tab active" data-status="open">Open</button>
+              <button class="filter-tab" data-status="">All</button>
+              <button class="filter-tab" data-status="new">New</button>
+              <button class="filter-tab" data-status="contacted">Contacted</button>
+              <button class="filter-tab" data-status="replied">Replied</button>
+              <button class="filter-tab" data-status="quoted">Quoted</button>
+              <button class="filter-tab" data-status="negotiating">Negotiating</button>
+              <button class="filter-tab" data-status="won">Won</button>
+              <button class="filter-tab" data-status="lost">Lost</button>
+            </div>
+            <div class="search-input-wrap">
+              <span class="icon icon-sm" data-icon="search"></span>
+              <input type="search" class="search-input" id="leadSearchInput" placeholder="Search leads..." aria-label="Search leads" />
+            </div>
+          </div>
+          <div class="gts-list" id="leadListContainer"></div>
+        </section>
+
+        <!-- ---------- GTS Content ---------- -->
+        <section class="page hidden" id="page-content">
+          <div class="page-header">
+            <div>
+              <h2>Content</h2>
+              <p>Plans and production briefs. You make the post in Canva or on your phone with real product photos.</p>
+            </div>
+            <div class="page-header-actions">
+              <button class="btn btn-secondary" id="contentPlanBtn" data-icon="sparkle"><span class="btn-label">Plan with AI</span></button>
+              <button class="btn btn-primary" id="contentNewBtn" data-icon="plus"><span class="btn-label">New content</span></button>
+            </div>
+          </div>
+          <div class="filter-tabs scroll-tabs" id="contentFilterTabs" role="group" aria-label="Filter content">
+            <button class="filter-tab active" data-status="">All</button>
+            <button class="filter-tab" data-status="idea">Ideas</button>
+            <button class="filter-tab" data-status="planned">Planned</button>
+            <button class="filter-tab" data-status="ready_for_creation">Ready for creation</button>
+            <button class="filter-tab" data-status="created">Created</button>
+            <button class="filter-tab" data-status="scheduled">Scheduled</button>
+            <button class="filter-tab" data-status="published">Published</button>
+          </div>
+          <div class="gts-list" id="contentListContainer"></div>
+        </section>
+
+        <!-- ---------- GTS Products ---------- -->
+        <section class="page hidden" id="page-products">
+          <div class="page-header">
+            <div>
+              <h2>Products</h2>
+              <p>Your real products and photos — the source of truth for content and SEO.</p>
+            </div>
+            <div class="page-header-actions">
+              <button class="btn btn-primary" id="productsNewBtn" data-icon="plus"><span class="btn-label">New product</span></button>
+            </div>
+          </div>
+          <div class="product-grid" id="productGridContainer"></div>
         </section>
 
         <!-- ---------- Chat ---------- -->
@@ -393,6 +519,17 @@
             </div>
           </div>
 
+          <div class="card settings-section">
+            <h3>GTS business profile</h3>
+            <div class="settings-row">
+              <div>
+                <div class="settings-row-label">What the assistant knows about GTS</div>
+                <div class="settings-row-hint">Products, customers, locations and brand voice — used by lead research, content plans, SEO drafts and chat in the GTS workspace.</div>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="settingsProfileBtn">Edit</button>
+            </div>
+          </div>
+
           <div class="card settings-section" id="voiceSettings">
             <h3>Voice</h3>
             <div class="settings-row">
@@ -461,6 +598,17 @@
             <label for="tmGoal">Goal</label>
             <select id="tmGoal"><option value="">No goal</option></select>
           </div>
+        </div>
+        <div class="field" id="tmCategoryField">
+          <label for="tmCategory">Type of work</label>
+          <select id="tmCategory">
+            <option value="general">General</option>
+            <option value="sales">Sales</option>
+            <option value="content">Content</option>
+            <option value="seo">SEO</option>
+            <option value="website">Website</option>
+            <option value="admin">Admin / operations</option>
+          </select>
         </div>
         <div class="field-row">
           <div class="field">
@@ -696,6 +844,412 @@
     </div>
   </div>
 
+  <!-- ---------- GTS: lead (create/edit) ---------- -->
+  <div class="modal-backdrop hidden" id="leadModalBackdrop">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="leadModalTitle">
+      <div class="modal-header">
+        <h2 id="leadModalTitle">Add lead</h2>
+        <button class="modal-close" aria-label="Close" data-dismiss data-icon="x"></button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="lmName">Team / organization *</label>
+          <input type="text" id="lmName" placeholder="e.g. ABC Basketball Academy" />
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="lmSport">Sport</label><input type="text" id="lmSport" placeholder="basketball" /></div>
+          <div class="field"><label for="lmLocation">Location</label><input type="text" id="lmLocation" placeholder="Dwarka, Delhi" /></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="lmContact">Contact person</label><input type="text" id="lmContact" /></div>
+          <div class="field"><label for="lmPhone">Phone / WhatsApp</label><input type="tel" id="lmPhone" /></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="lmEmail">Email</label><input type="email" id="lmEmail" /></div>
+          <div class="field"><label for="lmWebsite">Website</label><input type="url" id="lmWebsite" placeholder="https://" /></div>
+        </div>
+        <div class="field">
+          <label for="lmSocial">Social links</label>
+          <textarea id="lmSocial" rows="2" placeholder="One per line: instagram.com/... or @handle"></textarea>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="lmStatus">Status</label>
+            <select id="lmStatus">
+              <option value="new">New</option>
+              <option value="contacted">Contacted</option>
+              <option value="replied">Replied</option>
+              <option value="quoted">Quoted</option>
+              <option value="negotiating">Negotiating</option>
+              <option value="won">Won</option>
+              <option value="lost">Lost</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="lmPriority">Priority</label>
+            <select id="lmPriority">
+              <option value="high">High</option>
+              <option value="medium" selected>Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="lmDeal" id="lmDealLabel">Quote / order value</label>
+          <input type="number" id="lmDeal" min="0" step="1" />
+        </div>
+        <div class="field">
+          <label for="lmNotes">Notes</label>
+          <textarea id="lmNotes" rows="3"></textarea>
+        </div>
+        <div class="field" id="lmFollowUpField">
+          <label for="lmFollowUpDate" id="lmFollowUpLabel">Next follow-up</label>
+          <div class="field-inline field-inline-wrap">
+            <input type="date" id="lmFollowUpDate" />
+            <button type="button" class="btn btn-secondary btn-sm" id="lmScheduleBtn">Schedule</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="lmLogContactBtn">Log contact today</button>
+          </div>
+          <div class="field-hint" id="lmFollowUpHint"></div>
+        </div>
+        <div class="record-meta" id="lmMeta"></div>
+      </div>
+      <div class="modal-footer-split">
+        <div><button class="btn btn-ghost hidden" id="lmDeleteBtn" data-icon="trash"><span class="btn-label">Delete</span></button></div>
+        <div class="modal-footer-actions">
+          <button class="btn btn-secondary" id="lmCancelBtn">Cancel</button>
+          <button class="btn btn-primary" id="lmSaveBtn">Add lead</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- GTS: lead research (paste -> review -> save) ---------- -->
+  <div class="modal-backdrop hidden" id="researchModalBackdrop">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="researchModalTitle">
+      <div class="modal-header">
+        <h2 id="researchModalTitle">Find leads</h2>
+        <button class="modal-close" aria-label="Close" data-dismiss data-icon="x"></button>
+      </div>
+      <div class="modal-body" id="rsFormStep">
+        <p class="modal-intro">Paste Google results, a directory or league page — or just a few links, one per line, and I'll read those pages. Every lead has to appear in what you give me: names that aren't there, and contact details that aren't on the page, are removed.</p>
+        <div class="field">
+          <label for="rsText">Search results, page text, or links *</label>
+          <textarea id="rsText" rows="8" placeholder="https://example-league.in/teams&#10;https://example-directory.in/basketball-academies-delhi"></textarea>
+        </div>
+        <div class="field">
+          <label for="rsSourceUrl">Page you copied this from</label>
+          <input type="url" id="rsSourceUrl" placeholder="https://… (needed when you paste text rather than links)" />
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="rsSport">Sport</label><input type="text" id="rsSport" placeholder="basketball" /></div>
+          <div class="field"><label for="rsLocation">Location</label><input type="text" id="rsLocation" placeholder="Delhi" /></div>
+        </div>
+      </div>
+      <div class="modal-body hidden" id="rsReviewStep">
+        <div class="rs-summary" id="rsSummary"></div>
+        <div class="rs-candidates" id="rsCandidates"></div>
+        <div class="toggle-row">
+          <button type="button" class="toggle on" id="rsTasksToggle" role="switch" aria-checked="true" aria-labelledby="rsTasksLabel"></button>
+          <label style="margin:0;" id="rsTasksLabel">Create a "Contact" task for each lead I save (best fits first)</label>
+        </div>
+      </div>
+      <div class="modal-footer-split">
+        <div><button class="btn btn-ghost hidden" id="rsBackBtn">Back</button></div>
+        <div class="modal-footer-actions">
+          <button class="btn btn-secondary" id="rsCancelBtn">Cancel</button>
+          <button class="btn btn-primary" id="rsExtractBtn" data-icon="sparkle"><span class="btn-label">Find leads</span></button>
+          <button class="btn btn-primary hidden" id="rsSaveBtn"><span class="btn-label">Save leads</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- GTS: content item (create/edit) ---------- -->
+  <div class="modal-backdrop hidden" id="contentModalBackdrop">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="contentModalTitle">
+      <div class="modal-header">
+        <h2 id="contentModalTitle">New content</h2>
+        <button class="modal-close" aria-label="Close" data-dismiss data-icon="x"></button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-actions hidden" id="cmActions">
+          <button type="button" class="btn btn-secondary btn-sm" id="cmBriefBtn" data-icon="sparkle"><span class="btn-label">Write brief with AI</span></button>
+          <button type="button" class="btn btn-secondary btn-sm" id="cmTaskBtn" data-icon="check"><span class="btn-label">Create production task</span></button>
+        </div>
+        <div class="field">
+          <label for="cmTitle">Title *</label>
+          <input type="text" id="cmTitle" placeholder="e.g. Elite Zone 24 reveal reel" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="cmPlatform">Platform</label>
+            <select id="cmPlatform">
+              <option value="instagram">Instagram</option>
+              <option value="facebook">Facebook</option>
+              <option value="linkedin">LinkedIn</option>
+              <option value="youtube">YouTube</option>
+              <option value="website">Website / blog</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cmFormat">Format</label>
+            <select id="cmFormat">
+              <option value="post">Post</option>
+              <option value="carousel">Carousel</option>
+              <option value="reel">Reel</option>
+              <option value="story">Story</option>
+              <option value="blog">Blog</option>
+              <option value="article">Article</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="cmProduct">Product</label>
+            <select id="cmProduct"><option value="">No product</option></select>
+          </div>
+          <div class="field">
+            <label for="cmDate">Goes out on</label>
+            <input type="date" id="cmDate" />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="cmStatus">Status</label>
+            <select id="cmStatus">
+              <option value="idea">Idea</option>
+              <option value="planned">Planned</option>
+              <option value="ready_for_creation">Ready for creation</option>
+              <option value="created">Created</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="published">Published</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cmObjective">Objective</label>
+            <input type="text" id="cmObjective" placeholder="e.g. Generate basketball enquiries" />
+          </div>
+        </div>
+        <div class="field"><label for="cmHook">Hook</label><input type="text" id="cmHook" placeholder="The first line / first 2 seconds" /></div>
+        <div class="field"><label for="cmConcept">Concept / creative brief</label><textarea id="cmConcept" rows="3"></textarea></div>
+        <div class="field" id="cmScenesField">
+          <label for="cmScenes">Shot list</label>
+          <textarea id="cmScenes" rows="4" placeholder="0-2s | Product reveal&#10;2-5s | Front view"></textarea>
+          <div class="field-hint">One shot per line: time | what's on screen.</div>
+        </div>
+        <div class="field"><label for="cmCaption">Caption</label><textarea id="cmCaption" rows="4"></textarea></div>
+        <div class="field-row">
+          <div class="field"><label for="cmCta">Call to action</label><input type="text" id="cmCta" placeholder="DM for a team quote" /></div>
+          <div class="field"><label for="cmHashtags">Hashtags</label><input type="text" id="cmHashtags" placeholder="#basketball, #teamkit" /></div>
+        </div>
+        <div class="field">
+          <label for="cmAssets">Assets required</label>
+          <textarea id="cmAssets" rows="3" placeholder="One per line, e.g. Elite Zone 24 front photo"></textarea>
+        </div>
+        <div id="cmPublishedFields" class="hidden">
+          <div class="field"><label for="cmPublishedUrl">Post link</label><input type="url" id="cmPublishedUrl" placeholder="https://instagram.com/p/…" /></div>
+          <div class="perf-grid">
+            <div class="field"><label for="cmPerfReach">Reach</label><input type="number" id="cmPerfReach" min="0" /></div>
+            <div class="field"><label for="cmPerfLikes">Likes</label><input type="number" id="cmPerfLikes" min="0" /></div>
+            <div class="field"><label for="cmPerfComments">Comments</label><input type="number" id="cmPerfComments" min="0" /></div>
+            <div class="field"><label for="cmPerfShares">Shares</label><input type="number" id="cmPerfShares" min="0" /></div>
+            <div class="field"><label for="cmPerfSaves">Saves</label><input type="number" id="cmPerfSaves" min="0" /></div>
+            <div class="field"><label for="cmPerfEnquiries">Enquiries</label><input type="number" id="cmPerfEnquiries" min="0" /></div>
+          </div>
+        </div>
+        <div class="field"><label for="cmNotes">Notes</label><textarea id="cmNotes" rows="2"></textarea></div>
+        <div class="record-meta" id="cmMeta"></div>
+      </div>
+      <div class="modal-footer-split">
+        <div><button class="btn btn-ghost hidden" id="cmDeleteBtn" data-icon="trash"><span class="btn-label">Delete</span></button></div>
+        <div class="modal-footer-actions">
+          <button class="btn btn-secondary" id="cmCancelBtn">Cancel</button>
+          <button class="btn btn-primary" id="cmSaveBtn">Create</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- GTS: AI content plan ---------- -->
+  <div class="modal-backdrop hidden" id="planModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="planModalTitle">
+      <div class="modal-header">
+        <h2 id="planModalTitle">Plan content with AI</h2>
+        <button class="modal-close" aria-label="Close" data-dismiss data-icon="x"></button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="pmBrief">What's the campaign? *</label>
+          <textarea id="pmBrief" rows="4" placeholder="e.g. Basketball campaign this week — get academies and school teams to enquire about Elite Zone 24"></textarea>
+        </div>
+        <div class="field">
+          <label>Products to feature</label>
+          <div class="check-list" id="pmProducts"></div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="pmCount">Pieces</label>
+            <select id="pmCount">
+              <option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="pmPlatform">Platform</label>
+            <select id="pmPlatform">
+              <option value="">Any — mix it</option>
+              <option value="instagram">Instagram</option>
+              <option value="facebook">Facebook</option>
+              <option value="linkedin">LinkedIn</option>
+              <option value="youtube">YouTube</option>
+              <option value="website">Website / blog</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="pmStart">Starting</label>
+          <input type="date" id="pmStart" />
+          <div class="field-hint">Leave empty to plan without dates.</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="pmCancelBtn">Cancel</button>
+        <button class="btn btn-primary" id="pmGenerateBtn" data-icon="sparkle"><span class="btn-label">Generate plan</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- GTS: product (create/edit, photos, SEO) ---------- -->
+  <div class="modal-backdrop hidden" id="productModalBackdrop">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="productModalTitle">
+      <div class="modal-header">
+        <h2 id="productModalTitle">New product</h2>
+        <button class="modal-close" aria-label="Close" data-dismiss data-icon="x"></button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="prName">Name *</label>
+          <input type="text" id="prName" placeholder="e.g. Elite Zone 24" />
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="prSport">Sport</label><input type="text" id="prSport" placeholder="basketball" /></div>
+          <div class="field"><label for="prCategory">Type</label><input type="text" id="prCategory" placeholder="jersey + shorts set" /></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="prPrice" id="prPriceLabel">Price</label><input type="number" id="prPrice" min="0" step="1" /></div>
+          <div class="field">
+            <label for="prStatus">Status</label>
+            <select id="prStatus"><option value="draft">Draft</option><option value="active">Active</option></select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="prSizes">Sizes</label><input type="text" id="prSizes" placeholder="S, M, L, XL" /></div>
+          <div class="field"><label for="prColors">Colours</label><input type="text" id="prColors" placeholder="black, gold" /></div>
+        </div>
+        <div class="field">
+          <label for="prDescription">Description</label>
+          <textarea id="prDescription" rows="3" placeholder="Only real facts — fabric, print method, what's included."></textarea>
+        </div>
+
+        <p class="field-hint" id="prSaveFirstHint">Save the product first, then add its photos and SEO.</p>
+
+        <section class="modal-section" id="prPhotosSection" aria-labelledby="prPhotosHeading">
+          <h3 id="prPhotosHeading">Photos</h3>
+          <div class="photo-grid" id="prPhotos"></div>
+          <div class="field-inline field-inline-wrap">
+            <label class="btn btn-secondary btn-sm file-btn" data-icon="upload"><span class="btn-label">Upload photo</span><input type="file" id="prUpload" accept="image/jpeg,image/png,image/webp,image/gif" /></label>
+            <input type="url" id="prPhotoUrl" class="inline-input" placeholder="…or paste a photo link" aria-label="Photo link" />
+            <button type="button" class="btn btn-ghost btn-sm" id="prPhotoUrlBtn">Add link</button>
+          </div>
+          <div class="field-hint">Real product photos only, up to 5 MB each.</div>
+        </section>
+
+        <section class="modal-section" id="prSeoSection" aria-labelledby="prSeoHeading">
+          <div class="modal-section-head">
+            <h3 id="prSeoHeading">SEO</h3>
+            <span class="badge" id="prSeoScore">—</span>
+          </div>
+          <div class="field-hint" id="prSeoMissing"></div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="prSeoBtn" data-icon="sparkle"><span class="btn-label">Write SEO draft with AI</span></button>
+            <button type="button" class="btn btn-secondary btn-sm" id="prSeoTaskBtn" data-icon="check"><span class="btn-label">Create SEO task</span></button>
+          </div>
+          <div class="field">
+            <label for="prSeoTitle">SEO title <span class="char-count" id="prSeoTitleCount"></span></label>
+            <input type="text" id="prSeoTitle" maxlength="70" />
+          </div>
+          <div class="field">
+            <label for="prSeoMeta">Meta description <span class="char-count" id="prSeoMetaCount"></span></label>
+            <textarea id="prSeoMeta" rows="2" maxlength="200"></textarea>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="prSeoSlug">URL slug</label><input type="text" id="prSeoSlug" placeholder="elite-zone-24-basketball-kit" /></div>
+            <div class="field">
+              <label for="prSeoStatus">SEO status</label>
+              <select id="prSeoStatus"><option value="none">Not started</option><option value="draft">Draft — needs review</option><option value="approved">Approved</option></select>
+            </div>
+          </div>
+          <div class="field"><label for="prSeoKeywords">Keywords</label><input type="text" id="prSeoKeywords" placeholder="custom basketball jersey, team kit delhi" /></div>
+          <div class="field">
+            <label for="prSeoFaq">FAQ</label>
+            <textarea id="prSeoFaq" rows="5" placeholder="Q: Can we add player names?&#10;A: Yes — names and numbers are included."></textarea>
+          </div>
+          <div class="field"><label for="prSeoDesc">Website description</label><textarea id="prSeoDesc" rows="4"></textarea></div>
+          <div class="field"><label for="prSeoSocial">Social caption</label><textarea id="prSeoSocial" rows="2"></textarea></div>
+        </section>
+      </div>
+      <div class="modal-footer-split">
+        <div><button class="btn btn-ghost hidden" id="prDeleteBtn" data-icon="trash"><span class="btn-label">Delete</span></button></div>
+        <div class="modal-footer-actions">
+          <button class="btn btn-secondary" id="prCancelBtn">Close</button>
+          <button class="btn btn-primary" id="prSaveBtn">Create product</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- GTS: business profile ---------- -->
+  <div class="modal-backdrop hidden" id="profileModalBackdrop">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+      <div class="modal-header">
+        <h2 id="profileModalTitle">GTS business profile</h2>
+        <button class="modal-close" aria-label="Close" data-dismiss data-icon="x"></button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-intro">This is what the assistant knows about the business. It goes into every lead search, content plan, SEO draft and GTS chat — keep it factual.</p>
+        <div class="field-row">
+          <div class="field"><label for="bpName">Business name</label><input type="text" id="bpName" /></div>
+          <div class="field"><label for="bpShort">Short name</label><input type="text" id="bpShort" /></div>
+        </div>
+        <div class="field"><label for="bpIndustry">Industry</label><input type="text" id="bpIndustry" /></div>
+        <div class="field"><label for="bpDescription">What you make and sell</label><textarea id="bpDescription" rows="3" placeholder="e.g. Custom sublimated kits for teams — jerseys, shorts, tracksuits — with names and numbers."></textarea></div>
+        <div class="field-row">
+          <div class="field"><label for="bpSports">Sports</label><input type="text" id="bpSports" placeholder="basketball, football, volleyball" /></div>
+          <div class="field"><label for="bpLocations">Locations served</label><input type="text" id="bpLocations" placeholder="Delhi, Kathmandu" /></div>
+        </div>
+        <div class="field"><label for="bpCustomers">Target customers</label><input type="text" id="bpCustomers" placeholder="academies, school teams, colleges, corporate leagues" /></div>
+        <div class="field"><label for="bpPricing">Pricing</label><textarea id="bpPricing" rows="2" placeholder="e.g. Sets from 1,200 per player, minimum 10 pieces"></textarea></div>
+        <div class="field"><label for="bpVoice">Brand voice</label><textarea id="bpVoice" rows="2" placeholder="e.g. Confident, team-first, no hype"></textarea></div>
+        <div class="field-row">
+          <div class="field"><label for="bpWebsite">Website</label><input type="url" id="bpWebsite" placeholder="https://" /></div>
+          <div class="field"><label for="bpSocial">Social links</label><input type="text" id="bpSocial" placeholder="instagram.com/…, @handle" /></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="bpCurrency">Currency label</label><input type="text" id="bpCurrency" placeholder="Rs" /></div>
+          <div class="field">
+            <label for="bpFollowUp">Days between follow-ups</label>
+            <input type="number" id="bpFollowUp" min="1" max="60" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="bpCancelBtn">Cancel</button>
+        <button class="btn btn-primary" id="bpSaveBtn">Save profile</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ---------- Confirm dialog (reused for all deletes) ---------- -->
   <div class="modal-backdrop hidden" id="confirmModalBackdrop">
     <div class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalMessage">
@@ -714,5 +1268,6 @@
   <div class="toast-stack" id="toastStack" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>
+  <script src="gts.js"></script>
 </body>
 </html>

@@ -8,9 +8,21 @@ its **own port**, separate from the backend API.
 ```
 index.html   Page structure: sidebar (priority/goals/tasks) + conversation feed
 styles.css   Ink background, single amber accent, quiet sidebar, chat bubbles
-app.js       All logic: fetch calls to the backend, feed merging/polling
-server.js    Minimal static file server (just serves the three files above)
+app.js       Core logic: routing, workspaces, tasks/goals, chat, voice, news
+gts.js       GTS workspace pages: dashboard, leads (+ lead research),
+             content, products/SEO, business profile. Loaded after app.js
+             and uses its helpers; app.js starts up on DOMContentLoaded so
+             these pages exist before a #leads/#content URL is opened.
+server.js    Minimal static file server (just serves the files above)
 ```
+
+## Workspaces
+
+The sidebar switch picks **Personal** or **GTS** (remembered per browser).
+Tasks, Goals and Chat follow it; Today and Calendar always show both,
+since one day's schedule covers everything. GTS adds its own pages --
+Dashboard, Leads, Content, Products -- which only appear in GTS; opening
+one by URL switches to GTS, and switching to Personal on one goes to Today.
 
 ## Voice input/output
 
