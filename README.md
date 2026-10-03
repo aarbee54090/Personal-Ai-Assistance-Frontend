@@ -6,23 +6,47 @@ its **own port**, separate from the backend API.
 ## Structure
 
 ```
-index.html   Page structure: sidebar (priority/goals/tasks) + conversation feed
-styles.css   Ink background, single amber accent, quiet sidebar, chat bubbles
-app.js       Core logic: routing, workspaces, tasks/goals, chat, voice, news
-gts.js       GTS workspace pages: dashboard, leads (+ lead research),
-             content, products/SEO, business profile. Loaded after app.js
-             and uses its helpers; app.js starts up on DOMContentLoaded so
-             these pages exist before a #leads/#content URL is opened.
+index.html   Page structure: sidebar (Today, Tasks, Chat, Notes + "More"),
+             phone bottom bar, pages, modals
+styles.css   Dark theme, violet accent, one design system for every page
+app.js       Core logic: routing, Today (one task at a time + its timer),
+             tasks, records, calendar, chat, voice, news, notes, finance
+gts.js       Business pages: Leads (+ lead research), Content and the
+             business profile. Loaded after app.js and uses its helpers;
+             app.js starts up on DOMContentLoaded so these pages exist
+             before a #leads/#content URL is opened.
 server.js    Minimal static file server (just serves the files above)
 ```
 
-## Workspaces
+## Navigation
 
-The sidebar switch picks **Personal** or **GTS** (remembered per browser).
-Tasks, Goals and Chat follow it; Today and Calendar always show both,
-since one day's schedule covers everything. GTS adds its own pages --
-Dashboard, Leads, Content, Products -- which only appear in GTS; opening
-one by URL switches to GTS, and switching to Personal on one goes to Today.
+Today (the default), Tasks, Chat and Notes are the main pages. Calendar,
+Records, Finance, Intelligence, Leads, Content and Settings sit under
+**More** -- a fold-out in the sidebar on wide screens; on phones and tablets
+(860px and narrower) the main pages move to a bottom bar and More opens a
+drawer. Every page keeps its own URL (`#tasks`, `#records`, ...).
+
+## Tasks and the timer
+
+- **Today** answers what to do now, next, and what's done: the date and
+  daily progress, a **quick add** (title + Enter; Daily = due today, Weekly =
+  free time; "Options" opens the full form), the **Now** card -- the first
+  task in today's line, with **Start**, **Complete** and **Postpone** (later
+  today / tomorrow) -- then **Up next**, **Free time** (folded while daily
+  tasks remain), **Postponed** and **Done today** (folded). Every row can be
+  completed, timed or postponed in place. The running task comes first, then
+  daily tasks, then weekly (free-time) ones.
+- The task form asks for a title and a type; repeats, another day and notes
+  are under **Schedule & notes**.
+- **Daily** tasks are due on their day (one date, every day, or chosen
+  weekdays). One not finished on its day stays on Today with a "missed N
+  days" count until it's done. **Weekly** tasks are free-time work.
+- Every task has a **timer**; one runs at a time, and it keeps running across
+  pages (the pill in the top bar). Stopping it, completing or postponing the
+  task records the session on the **Records** page, where a session left
+  running by mistake can be corrected or deleted.
+- **Tasks** lists everything (Open / Daily / Weekly / Done) with a timer
+  button on each; **Calendar** shows the daily tasks on each day.
 
 ## Voice input/output
 
@@ -51,14 +75,27 @@ npm run dev
 
 Open **http://localhost:5173**.
 
-Make sure the backend is also running (default `http://localhost:3000`)
-— `app.js` has the backend's URL hardcoded near the top:
+Make sure the backend is also running (default `http://localhost:3000`).
 
-```js
-const API = 'http://localhost:3000/api';
-```
+**Backend address:** set `API_URL` in `.env` (e.g.
+`API_URL=http://localhost:3000/api`). `server.js` hands it to the page as
+`/config.js`, which loads before `app.js`. Keep it on the same host as the
+page (localhost with localhost), or the login cookie isn't sent. Left empty,
+`app.js` picks it: opened on localhost, `http://<same host>:3000/api`.
 
-Change that line if your backend runs on a different host/port.
+**Deployed (Vercel):** `server.js` doesn't run there, so `.env` isn't used.
+The static `config.js` has no address and `app.js` calls `/api` on its own
+domain, which `vercel.json` forwards to the Render backend -- change the
+backend there (`destination`). That keeps the login cookie first-party.
+
+## Signing in
+
+The app opens on a sign-in screen until the backend says you're signed in
+(`GET /api/auth/me`). The account is created on the backend with
+`node scripts/create-user.js` (see the backend README); there's no signup page.
+Every API call goes through `apiFetch()` in `app.js`, which sends the
+session cookie and brings the sign-in screen back on any 401. **Sign out** is
+in Settings → Account.
 
 ## Why two servers instead of one
 

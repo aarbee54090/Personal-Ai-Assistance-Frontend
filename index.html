@@ -13,6 +13,30 @@
 </head>
 <body>
   <a href="#main" class="skip-link">Skip to main content</a>
+
+  <!-- ---------- Sign in (shown when the server says we're signed out) ---------- -->
+  <div class="login-screen hidden" id="loginScreen">
+    <form class="login-card" id="loginForm" novalidate aria-labelledby="loginTitle">
+      <div class="login-brand">
+        <div class="brand-mark" aria-hidden="true">VA</div>
+        <div>
+          <h1 id="loginTitle">Sign in to Varsha AI</h1>
+          <p class="login-sub">Your personal and GTS workspace.</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="loginEmail">Email</label>
+        <input type="email" id="loginEmail" autocomplete="username" required />
+      </div>
+      <div class="field">
+        <label for="loginPassword">Password</label>
+        <input type="password" id="loginPassword" autocomplete="current-password" required />
+      </div>
+      <p class="login-error hidden" id="loginError" role="alert"></p>
+      <button type="submit" class="btn btn-primary btn-block" id="loginSubmit">Sign in</button>
+    </form>
+  </div>
+
   <div class="app-shell">
 
     <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
@@ -26,45 +50,39 @@
         </div>
       </div>
 
-      <div class="workspace-switch">
-        <div class="workspace-switch-label" id="workspaceSwitchLabel">Workspace</div>
-        <div class="filter-tabs workspace-tabs" id="workspaceTabs" role="group" aria-labelledby="workspaceSwitchLabel">
-          <button type="button" class="filter-tab active" data-workspace="personal">Personal</button>
-          <button type="button" class="filter-tab" data-workspace="gts">GTS</button>
-        </div>
-      </div>
-
+      <!-- Primary pages first; everything else sits under "More". On phones
+           the primary pages move to the bottom bar and this sidebar becomes
+           the "More" drawer, showing only the secondary list. -->
       <nav class="nav-list" aria-label="Main">
-        <ul class="nav-ul">
-        <li class="gts-nav hidden"><button class="nav-item" data-page="gts" data-icon="briefcase">GTS Dashboard</button></li>
-        <li class="gts-nav hidden"><button class="nav-item" data-page="leads" data-icon="users">Leads</button></li>
-        <li class="gts-nav hidden"><button class="nav-item" data-page="content" data-icon="megaphone">Content</button></li>
-        <li class="gts-nav hidden"><button class="nav-item" data-page="products" data-icon="tag">Products</button></li>
-        <li class="gts-nav nav-divider hidden" aria-hidden="true"></li>
-        <li><button class="nav-item active" data-page="today" data-icon="home">Today</button></li>
-        <li><button class="nav-item" data-page="chat" data-icon="chat">Chat</button></li>
-        <li><button class="nav-item" data-page="news" data-icon="news">Intelligence</button></li>
-        <li><button class="nav-item" data-page="tasks" data-icon="check">Tasks</button></li>
-        <li><button class="nav-item" data-page="goals" data-icon="target">Goals</button></li>
-        <li><button class="nav-item" data-page="notes" data-icon="note">Notes</button></li>
-        <li><button class="nav-item" data-page="finance" data-icon="wallet">Finance</button></li>
-        <li><button class="nav-item" data-page="calendar" data-icon="calendar">Calendar</button></li>
+        <ul class="nav-ul nav-primary">
+          <li><button class="nav-item active" data-page="today" data-icon="home">Today</button></li>
+          <li><button class="nav-item" data-page="tasks" data-icon="check">Tasks</button></li>
+          <li><button class="nav-item" data-page="chat" data-icon="chat">Chat</button></li>
+          <li><button class="nav-item" data-page="notes" data-icon="note">Notes</button></li>
+        </ul>
+        <button type="button" class="nav-more-toggle" id="navMoreToggle" aria-expanded="false" aria-controls="navSecondary">
+          <span>More</span><span class="nav-more-chevron" aria-hidden="true"></span>
+        </button>
+        <p class="nav-section-label" aria-hidden="true">More</p>
+        <ul class="nav-ul nav-secondary collapsed" id="navSecondary">
+          <li><button class="nav-item" data-page="calendar" data-icon="calendar">Calendar</button></li>
+          <li><button class="nav-item" data-page="records" data-icon="history">Records</button></li>
+          <li><button class="nav-item" data-page="finance" data-icon="wallet">Finance</button></li>
+          <li><button class="nav-item" data-page="news" data-icon="news">Intelligence</button></li>
+          <li><button class="nav-item" data-page="leads" data-icon="users">Leads</button></li>
+          <li><button class="nav-item" data-page="content" data-icon="megaphone">Content</button></li>
+          <li><button class="nav-item" data-page="settings" data-icon="settings">Settings</button></li>
         </ul>
       </nav>
-
-      <div class="sidebar-footer">
-        <button class="nav-item" data-page="settings" data-icon="settings">Settings</button>
-      </div>
     </aside>
 
     <div class="main-column">
       <header class="topbar">
         <div class="topbar-left">
-          <button id="menuToggleBtn" class="menu-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false" data-icon="menu"></button>
           <h1 class="page-title" id="pageTitle" tabindex="-1">Today</h1>
-          <span class="workspace-pill hidden" id="workspacePill"></span>
         </div>
         <div class="topbar-right">
+          <button type="button" class="timer-pill hidden" id="timerPill"><span class="timer-pill-dot" aria-hidden="true"></span><span class="timer-pill-time" id="timerPillTime">0:00</span><span class="timer-pill-title" id="timerPillTitle"></span></button>
           <button type="button" class="wake-pill hidden" id="wakePill"><span class="wake-dot"></span><span class="wake-pill-label"></span></button>
           <button class="icon-btn" id="notificationsBtn" title="Notifications" aria-label="Notifications" data-icon="bell"></button>
           <div class="avatar" aria-hidden="true">VA</div>
@@ -75,176 +93,37 @@
 
         <!-- ---------- Today ---------- -->
         <section class="page" id="page-today">
-          <div class="hero">
-            <div>
-              <p class="hero-greeting" id="todayGreeting">Good morning</p>
-              <p class="hero-date" id="todayDate">—</p>
+          <div class="today-head">
+            <div class="today-head-top">
+              <p class="today-date" id="todayDate">—</p>
+              <p class="today-progress-text" id="todayProgressText"></p>
             </div>
-            <div class="page-header-actions">
-              <button class="btn btn-secondary" id="heroNewTaskBtn" data-icon="plus"><span class="btn-label">New task</span></button>
-              <button class="btn btn-primary" id="planDayBtn" data-icon="calendar"><span class="btn-label">Plan my day</span></button>
-            </div>
+            <div class="progress-track today-progress" id="todayProgress" role="progressbar" aria-label="Daily tasks done" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><div class="progress-fill" id="todayProgressFill" style="width:0%"></div></div>
+            <p class="today-status hidden" id="todayStatus" role="status"></p>
+
+            <!-- Quick add: a title and Enter. Daily = due today; Weekly = free time. -->
+            <form class="quick-add" id="quickAddForm" novalidate>
+              <div class="quick-add-field">
+                <label for="quickAddInput" class="sr-only">New task</label>
+                <input type="text" id="quickAddInput" maxlength="200" autocomplete="off" placeholder="Add a task for today…" />
+              </div>
+              <div class="filter-tabs segmented" id="quickAddKind" role="group" aria-label="Task type">
+                <button type="button" class="filter-tab active" data-kind="daily">Daily</button>
+                <button type="button" class="filter-tab" data-kind="weekly">Weekly</button>
+              </div>
+              <button type="submit" class="btn btn-primary" id="quickAddSubmit" data-icon="plus"><span class="btn-label">Add</span></button>
+              <button type="button" class="btn btn-ghost" id="quickAddMoreBtn" aria-label="More options">Options</button>
+            </form>
           </div>
 
-          <div class="summary-grid">
-            <div class="summary-card">
-              <div class="summary-card-icon tone-primary" data-icon="check"></div>
-              <div class="summary-card-value" id="statPlannedCount">0</div>
-              <div class="summary-card-label" id="statPlannedLabel">Planned tasks</div>
-            </div>
-            <div class="summary-card">
-              <div class="summary-card-icon tone-success" data-icon="clock"></div>
-              <div class="summary-card-value" id="statScheduledTime">0h 0m</div>
-              <div class="summary-card-label" id="statScheduledLabel">Scheduled time</div>
-            </div>
-            <div class="summary-card">
-              <div class="summary-card-icon tone-warning" data-icon="bolt"></div>
-              <div class="summary-card-value" id="statEnergy">—</div>
-              <div class="summary-card-label">Energy focus</div>
-            </div>
-            <div class="summary-card">
-              <div class="summary-card-icon tone-primary" data-icon="target"></div>
-              <div class="summary-card-value" id="statPriority">—</div>
-              <div class="summary-card-label" id="statPriorityLabel">Priority focus</div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <h2>Today's Schedule</h2>
-              <span class="badge" id="scheduleAvailableBadge">— available</span>
-            </div>
-            <div id="scheduleTimeline"></div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <h2>Didn't fit today</h2>
-              <span class="badge" id="unscheduledCountBadge">0 tasks</span>
-            </div>
-            <div id="unscheduledContainer"></div>
-          </div>
+          <div class="card focus-card" id="focusCard"></div>
+          <div class="today-lists" id="todayLists"></div>
         </section>
 
-        <!-- ---------- GTS Dashboard ---------- -->
-        <section class="page hidden" id="page-gts">
-          <div class="hero">
-            <div>
-              <p class="hero-greeting">GTS today</p>
-              <p class="hero-date" id="gtsDate">—</p>
-            </div>
-            <div class="page-header-actions">
-              <button class="btn btn-ghost" id="gtsProfileBtn" data-icon="settings"><span class="btn-label">Business profile</span></button>
-              <button class="btn btn-secondary" id="gtsNewTaskBtn" data-icon="plus"><span class="btn-label">New task</span></button>
-              <button class="btn btn-primary" id="gtsPlanDayBtn" data-icon="calendar"><span class="btn-label">Plan my day</span></button>
-            </div>
-          </div>
-
-          <div class="notice-card hidden" id="gtsProfileNotice">
-            <div>
-              <strong>Tell the assistant about GTS.</strong>
-              <span>Your products, customers, locations and brand voice go into every content plan, SEO draft and lead search.</span>
-            </div>
-            <button class="btn btn-primary btn-sm" id="gtsProfileNoticeBtn">Fill in business profile</button>
-          </div>
-
-          <div class="summary-grid">
-            <div class="summary-card">
-              <div class="summary-card-icon tone-primary" data-icon="clock"></div>
-              <div class="summary-card-value" id="gtsStatTime">0h 0m</div>
-              <div class="summary-card-label" id="gtsStatTimeLabel">GTS time today</div>
-            </div>
-            <div class="summary-card">
-              <div class="summary-card-icon tone-warning" data-icon="check"></div>
-              <div class="summary-card-value" id="gtsStatPending">0</div>
-              <div class="summary-card-label" id="gtsStatPendingLabel">Pending tasks</div>
-            </div>
-            <div class="summary-card">
-              <div class="summary-card-icon tone-success" data-icon="checkCircle"></div>
-              <div class="summary-card-value" id="gtsStatDone">0</div>
-              <div class="summary-card-label" id="gtsStatDoneLabel">Done this week</div>
-            </div>
-            <div class="summary-card">
-              <div class="summary-card-icon tone-primary" data-icon="target"></div>
-              <div class="summary-card-value" id="gtsStatGoals">0</div>
-              <div class="summary-card-label" id="gtsStatGoalsLabel">Active goals</div>
-            </div>
-          </div>
-
-          <div class="dashboard-layout">
-            <div class="card">
-              <div class="card-header">
-                <h2>Today's GTS work</h2>
-                <span class="badge" id="gtsScheduleBadge">—</span>
-              </div>
-              <div id="gtsScheduleContainer"></div>
-            </div>
-            <div class="card">
-              <div class="card-header">
-                <h2>Priorities</h2>
-                <button class="btn btn-ghost btn-sm" id="gtsAllTasksBtn">All tasks</button>
-              </div>
-              <div id="gtsPriorityContainer"></div>
-            </div>
-          </div>
-
-          <div class="dashboard-layout">
-            <div class="card">
-              <div class="card-header">
-                <h2>Sales</h2>
-                <button class="btn btn-ghost btn-sm" data-goto="leads">All leads</button>
-              </div>
-              <div class="dash-kpis" id="gtsSalesKpis"></div>
-              <p class="dash-subhead">Follow-ups due</p>
-              <div id="gtsFollowUps"></div>
-            </div>
-            <div class="card">
-              <div class="card-header">
-                <h2>Sales funnel</h2>
-                <span class="badge" id="gtsFunnelBadge">—</span>
-              </div>
-              <p class="dash-caption dash-caption-top">How far every lead has got, including ones later lost.</p>
-              <div id="gtsFunnel"></div>
-            </div>
-          </div>
-
-          <div class="dashboard-layout">
-            <div class="card">
-              <div class="card-header">
-                <h2>Content</h2>
-                <button class="btn btn-ghost btn-sm" data-goto="content">All content</button>
-              </div>
-              <div class="dash-kpis" id="gtsContentKpis"></div>
-              <p class="dash-subhead">Ready for creation</p>
-              <div id="gtsReadyContent"></div>
-              <p class="dash-subhead">Going out this week</p>
-              <div id="gtsUpcomingContent"></div>
-            </div>
-            <div class="card">
-              <div class="card-header">
-                <h2>Product SEO</h2>
-                <button class="btn btn-ghost btn-sm" data-goto="products">All products</button>
-              </div>
-              <div class="dash-kpis" id="gtsSeoKpis"></div>
-              <p class="dash-subhead">Needs work</p>
-              <div id="gtsSeoList"></div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <h2>Goals</h2>
-              <button class="btn btn-ghost btn-sm" id="gtsAllGoalsBtn">All goals</button>
-            </div>
-            <div id="gtsGoalsContainer"></div>
-          </div>
-        </section>
-
-        <!-- ---------- GTS Leads ---------- -->
+        <!-- ---------- Leads ---------- -->
         <section class="page hidden" id="page-leads">
           <div class="page-header">
             <div>
-              <h2>Leads</h2>
               <p>Teams, clubs and schools that could order from GTS. You review and contact them — nothing is sent automatically.</p>
             </div>
             <div class="page-header-actions">
@@ -272,11 +151,10 @@
           <div class="gts-list" id="leadListContainer"></div>
         </section>
 
-        <!-- ---------- GTS Content ---------- -->
+        <!-- ---------- Content ---------- -->
         <section class="page hidden" id="page-content">
           <div class="page-header">
             <div>
-              <h2>Content</h2>
               <p>Plans and production briefs. You make the post in Canva or on your phone with real product photos.</p>
             </div>
             <div class="page-header-actions">
@@ -294,20 +172,6 @@
             <button class="filter-tab" data-status="published">Published</button>
           </div>
           <div class="gts-list" id="contentListContainer"></div>
-        </section>
-
-        <!-- ---------- GTS Products ---------- -->
-        <section class="page hidden" id="page-products">
-          <div class="page-header">
-            <div>
-              <h2>Products</h2>
-              <p>Your real products and photos — the source of truth for content and SEO.</p>
-            </div>
-            <div class="page-header-actions">
-              <button class="btn btn-primary" id="productsNewBtn" data-icon="plus"><span class="btn-label">New product</span></button>
-            </div>
-          </div>
-          <div class="product-grid" id="productGridContainer"></div>
         </section>
 
         <!-- ---------- Chat ---------- -->
@@ -330,7 +194,6 @@
         <section class="page hidden" id="page-news">
           <div class="page-header">
             <div>
-              <h2>Intelligence</h2>
               <p>Only what's worth 30 seconds of your time.</p>
             </div>
             <div class="page-header-actions">
@@ -358,8 +221,7 @@
         <section class="page hidden" id="page-tasks">
           <div class="page-header">
             <div>
-              <h2>Tasks</h2>
-              <p>Manage your work and commitments.</p>
+              <p>Daily tasks are due on their day — a missed day carries over. Weekly tasks are for free time.</p>
             </div>
             <div class="page-header-actions">
               <button class="btn btn-primary" id="tasksNewTaskBtn" data-icon="plus"><span class="btn-label">New task</span></button>
@@ -368,10 +230,10 @@
 
           <div class="filter-bar">
             <div class="filter-tabs" id="taskFilterTabs" role="group" aria-label="Filter tasks">
-              <button class="filter-tab active" data-filter="all">All</button>
-              <button class="filter-tab" data-filter="pending">Pending</button>
-              <button class="filter-tab" data-filter="done">Completed</button>
-              <button class="filter-tab" data-filter="overdue">Overdue</button>
+              <button class="filter-tab active" data-filter="open">Open</button>
+              <button class="filter-tab" data-filter="daily">Daily</button>
+              <button class="filter-tab" data-filter="weekly">Weekly</button>
+              <button class="filter-tab" data-filter="done">Done</button>
             </div>
             <div class="search-input-wrap">
               <span class="icon icon-sm" data-icon="search"></span>
@@ -382,26 +244,62 @@
           <div class="task-list" id="taskListContainer"></div>
         </section>
 
-        <!-- ---------- Goals ---------- -->
-        <section class="page hidden" id="page-goals">
+        <!-- ---------- Records ---------- -->
+        <section class="page hidden" id="page-records">
           <div class="page-header">
             <div>
-              <h2>Goals</h2>
-              <p>What you're working toward.</p>
+              <p>Every timer session, and every task you completed.</p>
             </div>
-            <div class="page-header-actions">
-              <button class="btn btn-primary" id="goalsNewGoalBtn" data-icon="plus"><span class="btn-label">New goal</span></button>
+            <div class="filter-tabs" id="recordRangeTabs" role="group" aria-label="Range">
+              <button class="filter-tab active" data-days="1">Today</button>
+              <button class="filter-tab" data-days="7">7 days</button>
+              <button class="filter-tab" data-days="30">30 days</button>
             </div>
           </div>
 
-          <div class="goal-grid" id="goalGridContainer"></div>
+          <div class="summary-grid">
+            <div class="summary-card">
+              <div class="summary-card-icon tone-success" data-icon="clock"></div>
+              <div class="summary-card-value" id="recTotal">0m</div>
+              <div class="summary-card-label" id="recTotalLabel">Time tracked</div>
+            </div>
+            <div class="summary-card">
+              <div class="summary-card-icon tone-primary" data-icon="play"></div>
+              <div class="summary-card-value" id="recSessions">0</div>
+              <div class="summary-card-label">Timer sessions</div>
+            </div>
+            <div class="summary-card">
+              <div class="summary-card-icon tone-primary" data-icon="checkCircle"></div>
+              <div class="summary-card-value" id="recCompleted">0</div>
+              <div class="summary-card-label">Tasks completed</div>
+            </div>
+            <div class="summary-card">
+              <div class="summary-card-icon tone-warning" data-icon="forward"></div>
+              <div class="summary-card-value" id="recPostponed">0</div>
+              <div class="summary-card-label">Postponed</div>
+            </div>
+          </div>
+
+          <div class="finance-layout">
+            <div class="card">
+              <div class="card-header">
+                <h2>Sessions</h2>
+              </div>
+              <div id="recordListContainer"></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <h2>Time by task</h2>
+              </div>
+              <div id="recordByTaskContainer"></div>
+            </div>
+          </div>
         </section>
 
         <!-- ---------- Notes ---------- -->
         <section class="page hidden" id="page-notes">
           <div class="page-header">
             <div>
-              <h2>Notes</h2>
               <p>Things worth remembering. You can also say "note that…" in Chat.</p>
             </div>
             <div class="page-header-actions">
@@ -423,7 +321,6 @@
         <section class="page hidden" id="page-finance">
           <div class="page-header">
             <div>
-              <h2>Finance</h2>
               <p>Income and expenses. You can also say "spent 500 on lunch" in Chat.</p>
             </div>
             <div class="page-header-actions">
@@ -480,8 +377,7 @@
         <section class="page hidden" id="page-calendar">
           <div class="page-header">
             <div>
-              <h2>Calendar</h2>
-              <p>Fixed commitments and scheduled work.</p>
+              <p>The daily tasks on each day. Weekly tasks have no day — they're in Tasks.</p>
             </div>
           </div>
 
@@ -500,31 +396,27 @@
         <section class="page hidden" id="page-settings">
           <div class="page-header">
             <div>
-              <h2>Settings</h2>
-              <p>Capacity, sessions, and reviews.</p>
+              <p>Account, voice, reviews and conversations.</p>
             </div>
           </div>
 
           <div class="card settings-section">
-            <h3>Today's capacity</h3>
+            <h3>Account</h3>
             <div class="settings-row">
               <div>
-                <label class="settings-row-label" for="capacityInput">Hours available today</label>
-                <div class="settings-row-hint">Used by the planner to decide how much fits.</div>
+                <div class="settings-row-label">Signed in as <span id="accountEmail"></span></div>
+                <div class="settings-row-hint">Signing out ends this browser's session on the server.</div>
               </div>
-              <div class="field-inline">
-                <input type="number" id="capacityInput" min="0" step="0.5" placeholder="3" />
-                <button id="setCapacityBtn" class="btn btn-secondary btn-sm">Save</button>
-              </div>
+              <button id="signOutBtn" class="btn btn-secondary btn-sm">Sign out</button>
             </div>
           </div>
 
           <div class="card settings-section">
-            <h3>GTS business profile</h3>
+            <h3>Business profile</h3>
             <div class="settings-row">
               <div>
                 <div class="settings-row-label">What the assistant knows about GTS</div>
-                <div class="settings-row-hint">Products, customers, locations and brand voice — used by lead research, content plans, SEO drafts and chat in the GTS workspace.</div>
+                <div class="settings-row-hint">What you sell, customers, locations and brand voice — used by lead research, content plans and chat.</div>
               </div>
               <button class="btn btn-secondary btn-sm" id="settingsProfileBtn">Edit</button>
             </div>
@@ -571,6 +463,15 @@
         </section>
 
       </main>
+
+      <!-- Phones and tablets: the primary pages, plus More (opens the drawer). -->
+      <nav class="bottom-nav" aria-label="Main">
+        <button class="nav-item" data-page="today" data-icon="home">Today</button>
+        <button class="nav-item" data-page="tasks" data-icon="check">Tasks</button>
+        <button class="nav-item" data-page="chat" data-icon="chat">Chat</button>
+        <button class="nav-item" data-page="notes" data-icon="note">Notes</button>
+        <button type="button" class="bottom-more" id="bottomMoreBtn" data-icon="more" aria-controls="sidebar" aria-expanded="false" aria-label="More pages">More</button>
+      </nav>
     </div>
   </div>
 
@@ -583,88 +484,39 @@
       </div>
       <div class="modal-body">
         <div class="field">
-          <label for="tmTitle">Title *</label>
-          <input type="text" id="tmTitle" placeholder="e.g. Reply to WhatsApp leads" />
+          <label for="tmTitle">Title</label>
+          <input type="text" id="tmTitle" placeholder="e.g. Reply to WhatsApp leads" maxlength="200" enterkeyhint="done" />
         </div>
-        <div class="field-row">
-          <div class="field">
-            <label for="tmWorkspace">Workspace</label>
-            <select id="tmWorkspace">
-              <option value="personal">Personal</option>
-              <option value="gts">GTS</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="tmGoal">Goal</label>
-            <select id="tmGoal"><option value="">No goal</option></select>
-          </div>
-        </div>
-        <div class="field" id="tmCategoryField">
-          <label for="tmCategory">Type of work</label>
-          <select id="tmCategory">
-            <option value="general">General</option>
-            <option value="sales">Sales</option>
-            <option value="content">Content</option>
-            <option value="seo">SEO</option>
-            <option value="website">Website</option>
-            <option value="admin">Admin / operations</option>
-          </select>
-        </div>
-        <div class="field-row">
-          <div class="field">
-            <label for="tmImpact">Impact</label>
-            <select id="tmImpact">
-              <option value="">Auto</option>
-              <option value="1">1 — Low</option>
-              <option value="2">2</option>
-              <option value="3">3 — Medium</option>
-              <option value="4">4</option>
-              <option value="5">5 — High</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="tmEffort">Effort (minutes)</label>
-            <input type="number" id="tmEffort" min="5" step="5" placeholder="Auto" />
-          </div>
-        </div>
-        <div class="field-row">
-          <div class="field">
-            <label for="tmDeadline">Deadline</label>
-            <input type="date" id="tmDeadline" />
-          </div>
-          <div class="field">
-            <label for="tmEnergy">Energy</label>
-            <select id="tmEnergy">
-              <option value="">Medium (default)</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select>
-          </div>
-        </div>
-        <div class="field" id="tmStatusField">
-          <label for="tmStatus">Status</label>
-          <select id="tmStatus">
-            <option value="pending">Pending</option>
-            <option value="done">Done</option>
-            <option value="deferred">Deferred</option>
-            <option value="skipped">Skipped</option>
-          </select>
-        </div>
-
         <div class="field">
-          <div class="toggle-row">
-            <button type="button" class="toggle" id="tmRecurToggle" role="switch" aria-checked="false" aria-labelledby="tmRecurLabel"></button>
-            <label style="margin:0;" id="tmRecurLabel">Repeat this task</label>
+          <label id="tmKindLabel">Type</label>
+          <div class="filter-tabs segmented" id="tmKindTabs" role="group" aria-labelledby="tmKindLabel">
+            <button type="button" class="filter-tab active" data-kind="daily">Daily</button>
+            <button type="button" class="filter-tab" data-kind="weekly">Weekly</button>
           </div>
+          <div class="field-hint" id="tmKindHint"></div>
         </div>
-        <div id="tmRecurOptions" class="field hidden">
-          <label>Frequency</label>
-          <select id="tmRecurFrequency">
-            <option value="daily">Every day</option>
-            <option value="weekly">Specific days of the week</option>
+        <!-- Optional: a plain task is just a title and a type. -->
+        <button type="button" class="disclosure-btn" id="tmMoreBtn" aria-expanded="false" aria-controls="tmMoreFields">
+          <span class="disclosure-chevron" aria-hidden="true"></span>
+          <span>Schedule &amp; notes</span>
+          <span class="disclosure-summary" id="tmScheduleSummary"></span>
+        </button>
+        <div class="disclosure-body hidden" id="tmMoreFields">
+        <div class="field" id="tmRepeatField">
+          <label for="tmRepeat">When</label>
+          <select id="tmRepeat">
+            <option value="once">One day</option>
+            <option value="everyday">Every day</option>
+            <option value="weekdays">Specific weekdays</option>
           </select>
-          <div id="tmWeekdayPicker" class="weekday-picker hidden">
+        </div>
+        <div class="field" id="tmDateField">
+          <label for="tmDate">Day</label>
+          <input type="date" id="tmDate" />
+        </div>
+        <div class="field hidden" id="tmWeekdayField">
+          <label id="tmWeekdayLabel">Days</label>
+          <div id="tmWeekdayPicker" class="weekday-picker" role="group" aria-labelledby="tmWeekdayLabel">
             <button type="button" class="weekday-chip" data-day="monday">Mon</button>
             <button type="button" class="weekday-chip" data-day="tuesday">Tue</button>
             <button type="button" class="weekday-chip" data-day="wednesday">Wed</button>
@@ -674,9 +526,21 @@
             <button type="button" class="weekday-chip" data-day="sunday">Sun</button>
           </div>
         </div>
+        <div class="field hidden" id="tmWeeklyRepeatField">
+          <div class="toggle-row">
+            <button type="button" class="toggle" id="tmWeeklyToggle" role="switch" aria-checked="false" aria-labelledby="tmWeeklyLabel"></button>
+            <label style="margin:0;" id="tmWeeklyLabel">Comes back every week</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="tmNotes">Notes</label>
+          <textarea id="tmNotes" rows="3" placeholder="Optional"></textarea>
+        </div>
+        </div>
+        <div class="record-meta" id="tmMeta"></div>
       </div>
       <div class="modal-footer-split">
-        <button class="btn btn-ghost" id="tmDeleteBtn" data-icon="trash" style="display:none;"><span class="btn-label">Delete</span></button>
+        <div><button class="btn btn-ghost" id="tmDeleteBtn" data-icon="trash" style="display:none;"><span class="btn-label">Delete</span></button></div>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-secondary" id="tmCancelBtn">Cancel</button>
           <button class="btn btn-primary" id="tmSaveBtn">Create task</button>
@@ -685,34 +549,27 @@
     </div>
   </div>
 
-  <!-- ---------- Goal modal (create) ---------- -->
-  <div class="modal-backdrop hidden" id="goalModalBackdrop">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="goalModalTitle">
+  <!-- ---------- Record modal (fix a session's length, or delete it) ---------- -->
+  <div class="modal-backdrop hidden" id="recordModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="recordModalTitle">
       <div class="modal-header">
-        <h2 id="goalModalTitle">New goal</h2>
-        <button class="modal-close" id="goalModalClose" aria-label="Close" data-dismiss data-icon="x"></button>
+        <h2 id="recordModalTitle">Edit record</h2>
+        <button class="modal-close" id="recordModalClose" aria-label="Close" data-dismiss data-icon="x"></button>
       </div>
       <div class="modal-body">
+        <p class="modal-intro" id="rmSummary"></p>
         <div class="field">
-          <label for="gmTitle">Title *</label>
-          <input type="text" id="gmTitle" placeholder="e.g. Grow GTS orders" />
-        </div>
-        <div class="field">
-          <label for="gmDescription">Description</label>
-          <textarea id="gmDescription" rows="3" placeholder="What does done look like?"></textarea>
-        </div>
-        <div class="field">
-          <label for="gmWeight">Priority</label>
-          <select id="gmWeight">
-            <option value="High">High</option>
-            <option value="Medium" selected>Medium</option>
-            <option value="Low">Low</option>
-          </select>
+          <label for="rmMinutes">Minutes</label>
+          <input type="number" id="rmMinutes" min="0" max="1440" step="1" />
+          <div class="field-hint">Left a timer running by mistake? Set how long you actually worked.</div>
         </div>
       </div>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" id="gmCancelBtn">Cancel</button>
-        <button class="btn btn-primary" id="gmSaveBtn">Create goal</button>
+      <div class="modal-footer-split">
+        <button class="btn btn-ghost" id="rmDeleteBtn" data-icon="trash"><span class="btn-label">Delete</span></button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-secondary" id="rmCancelBtn">Cancel</button>
+          <button class="btn btn-primary" id="rmSaveBtn">Save</button>
+        </div>
       </div>
     </div>
   </div>
@@ -844,7 +701,7 @@
     </div>
   </div>
 
-  <!-- ---------- GTS: lead (create/edit) ---------- -->
+  <!-- ---------- Lead (create/edit) ---------- -->
   <div class="modal-backdrop hidden" id="leadModalBackdrop">
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="leadModalTitle">
       <div class="modal-header">
@@ -923,7 +780,7 @@
     </div>
   </div>
 
-  <!-- ---------- GTS: lead research (paste -> review -> save) ---------- -->
+  <!-- ---------- Lead research (paste -> review -> save) ---------- -->
   <div class="modal-backdrop hidden" id="researchModalBackdrop">
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="researchModalTitle">
       <div class="modal-header">
@@ -964,7 +821,7 @@
     </div>
   </div>
 
-  <!-- ---------- GTS: content item (create/edit) ---------- -->
+  <!-- ---------- Content item (create/edit) ---------- -->
   <div class="modal-backdrop hidden" id="contentModalBackdrop">
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="contentModalTitle">
       <div class="modal-header">
@@ -1005,15 +862,9 @@
             </select>
           </div>
         </div>
-        <div class="field-row">
-          <div class="field">
-            <label for="cmProduct">Product</label>
-            <select id="cmProduct"><option value="">No product</option></select>
-          </div>
-          <div class="field">
-            <label for="cmDate">Goes out on</label>
-            <input type="date" id="cmDate" />
-          </div>
+        <div class="field">
+          <label for="cmDate">Goes out on</label>
+          <input type="date" id="cmDate" />
         </div>
         <div class="field-row">
           <div class="field">
@@ -1072,7 +923,7 @@
     </div>
   </div>
 
-  <!-- ---------- GTS: AI content plan ---------- -->
+  <!-- ---------- AI content plan ---------- -->
   <div class="modal-backdrop hidden" id="planModalBackdrop">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="planModalTitle">
       <div class="modal-header">
@@ -1083,10 +934,6 @@
         <div class="field">
           <label for="pmBrief">What's the campaign? *</label>
           <textarea id="pmBrief" rows="4" placeholder="e.g. Basketball campaign this week — get academies and school teams to enquire about Elite Zone 24"></textarea>
-        </div>
-        <div class="field">
-          <label>Products to feature</label>
-          <div class="check-list" id="pmProducts"></div>
         </div>
         <div class="field-row">
           <div class="field">
@@ -1120,104 +967,15 @@
     </div>
   </div>
 
-  <!-- ---------- GTS: product (create/edit, photos, SEO) ---------- -->
-  <div class="modal-backdrop hidden" id="productModalBackdrop">
-    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="productModalTitle">
-      <div class="modal-header">
-        <h2 id="productModalTitle">New product</h2>
-        <button class="modal-close" aria-label="Close" data-dismiss data-icon="x"></button>
-      </div>
-      <div class="modal-body">
-        <div class="field">
-          <label for="prName">Name *</label>
-          <input type="text" id="prName" placeholder="e.g. Elite Zone 24" />
-        </div>
-        <div class="field-row">
-          <div class="field"><label for="prSport">Sport</label><input type="text" id="prSport" placeholder="basketball" /></div>
-          <div class="field"><label for="prCategory">Type</label><input type="text" id="prCategory" placeholder="jersey + shorts set" /></div>
-        </div>
-        <div class="field-row">
-          <div class="field"><label for="prPrice" id="prPriceLabel">Price</label><input type="number" id="prPrice" min="0" step="1" /></div>
-          <div class="field">
-            <label for="prStatus">Status</label>
-            <select id="prStatus"><option value="draft">Draft</option><option value="active">Active</option></select>
-          </div>
-        </div>
-        <div class="field-row">
-          <div class="field"><label for="prSizes">Sizes</label><input type="text" id="prSizes" placeholder="S, M, L, XL" /></div>
-          <div class="field"><label for="prColors">Colours</label><input type="text" id="prColors" placeholder="black, gold" /></div>
-        </div>
-        <div class="field">
-          <label for="prDescription">Description</label>
-          <textarea id="prDescription" rows="3" placeholder="Only real facts — fabric, print method, what's included."></textarea>
-        </div>
-
-        <p class="field-hint" id="prSaveFirstHint">Save the product first, then add its photos and SEO.</p>
-
-        <section class="modal-section" id="prPhotosSection" aria-labelledby="prPhotosHeading">
-          <h3 id="prPhotosHeading">Photos</h3>
-          <div class="photo-grid" id="prPhotos"></div>
-          <div class="field-inline field-inline-wrap">
-            <label class="btn btn-secondary btn-sm file-btn" data-icon="upload"><span class="btn-label">Upload photo</span><input type="file" id="prUpload" accept="image/jpeg,image/png,image/webp,image/gif" /></label>
-            <input type="url" id="prPhotoUrl" class="inline-input" placeholder="…or paste a photo link" aria-label="Photo link" />
-            <button type="button" class="btn btn-ghost btn-sm" id="prPhotoUrlBtn">Add link</button>
-          </div>
-          <div class="field-hint">Real product photos only, up to 5 MB each.</div>
-        </section>
-
-        <section class="modal-section" id="prSeoSection" aria-labelledby="prSeoHeading">
-          <div class="modal-section-head">
-            <h3 id="prSeoHeading">SEO</h3>
-            <span class="badge" id="prSeoScore">—</span>
-          </div>
-          <div class="field-hint" id="prSeoMissing"></div>
-          <div class="modal-actions">
-            <button type="button" class="btn btn-secondary btn-sm" id="prSeoBtn" data-icon="sparkle"><span class="btn-label">Write SEO draft with AI</span></button>
-            <button type="button" class="btn btn-secondary btn-sm" id="prSeoTaskBtn" data-icon="check"><span class="btn-label">Create SEO task</span></button>
-          </div>
-          <div class="field">
-            <label for="prSeoTitle">SEO title <span class="char-count" id="prSeoTitleCount"></span></label>
-            <input type="text" id="prSeoTitle" maxlength="70" />
-          </div>
-          <div class="field">
-            <label for="prSeoMeta">Meta description <span class="char-count" id="prSeoMetaCount"></span></label>
-            <textarea id="prSeoMeta" rows="2" maxlength="200"></textarea>
-          </div>
-          <div class="field-row">
-            <div class="field"><label for="prSeoSlug">URL slug</label><input type="text" id="prSeoSlug" placeholder="elite-zone-24-basketball-kit" /></div>
-            <div class="field">
-              <label for="prSeoStatus">SEO status</label>
-              <select id="prSeoStatus"><option value="none">Not started</option><option value="draft">Draft — needs review</option><option value="approved">Approved</option></select>
-            </div>
-          </div>
-          <div class="field"><label for="prSeoKeywords">Keywords</label><input type="text" id="prSeoKeywords" placeholder="custom basketball jersey, team kit delhi" /></div>
-          <div class="field">
-            <label for="prSeoFaq">FAQ</label>
-            <textarea id="prSeoFaq" rows="5" placeholder="Q: Can we add player names?&#10;A: Yes — names and numbers are included."></textarea>
-          </div>
-          <div class="field"><label for="prSeoDesc">Website description</label><textarea id="prSeoDesc" rows="4"></textarea></div>
-          <div class="field"><label for="prSeoSocial">Social caption</label><textarea id="prSeoSocial" rows="2"></textarea></div>
-        </section>
-      </div>
-      <div class="modal-footer-split">
-        <div><button class="btn btn-ghost hidden" id="prDeleteBtn" data-icon="trash"><span class="btn-label">Delete</span></button></div>
-        <div class="modal-footer-actions">
-          <button class="btn btn-secondary" id="prCancelBtn">Close</button>
-          <button class="btn btn-primary" id="prSaveBtn">Create product</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ---------- GTS: business profile ---------- -->
+  <!-- ---------- Business profile ---------- -->
   <div class="modal-backdrop hidden" id="profileModalBackdrop">
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
       <div class="modal-header">
-        <h2 id="profileModalTitle">GTS business profile</h2>
+        <h2 id="profileModalTitle">Business profile</h2>
         <button class="modal-close" aria-label="Close" data-dismiss data-icon="x"></button>
       </div>
       <div class="modal-body">
-        <p class="modal-intro">This is what the assistant knows about the business. It goes into every lead search, content plan, SEO draft and GTS chat — keep it factual.</p>
+        <p class="modal-intro">This is what the assistant knows about the business. It goes into every lead search, content plan and chat — keep it factual.</p>
         <div class="field-row">
           <div class="field"><label for="bpName">Business name</label><input type="text" id="bpName" /></div>
           <div class="field"><label for="bpShort">Short name</label><input type="text" id="bpShort" /></div>
@@ -1267,6 +1025,7 @@
 
   <div class="toast-stack" id="toastStack" role="status" aria-live="polite"></div>
 
+  <script src="config.js"></script>
   <script src="app.js"></script>
   <script src="gts.js"></script>
 </body>

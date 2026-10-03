@@ -1,9 +1,9 @@
-// GTS workspace UI: the dashboard, Leads (with lead research), Content,
-// Products (photos + SEO) and the business profile. Loaded after app.js and
-// built on its helpers (API, apiGet, escapeHtml, showToast, confirmDialog,
-// emptyStateHtml, renderIcons, withBusy, setFieldError, openTaskModal,
-// refreshAllTaskViews, showPage...). Everything here drafts, plans and
-// records -- nothing is sent, posted or published on the user's behalf.
+// Business (GTS) pages: Leads (with lead research), Content and the business
+// profile. Loaded after app.js and built on its helpers (API, escapeHtml,
+// showToast, confirmDialog, emptyStateHtml, renderIcons, withBusy,
+// setFieldError, refreshAllTaskViews, showPage...). Everything here drafts,
+// plans and records -- nothing is sent, posted or published on the user's
+// behalf.
 
 // ================================================================
 // SHARED
@@ -18,7 +18,7 @@ async function gtsApi(method, path, body) {
     opts.headers = JSON_HEADERS;
     opts.body = JSON.stringify(body);
   }
-  const res = await fetch(`${API}${path}`, opts);
+  const res = await apiFetch(`${API}${path}`, opts);
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     throw Object.assign(new Error((data && data.error) || `Something went wrong (${res.status}).`), { status: res.status, data });
@@ -34,7 +34,6 @@ const PLATFORM_LABELS = { instagram: 'Instagram', facebook: 'Facebook', linkedin
 const VIDEO_FORMATS = ['reel', 'story'];
 
 let gtsCurrency = 'Rs';
-let gtsProducts = [];
 
 // escapeHtml (app.js) leaves quotes alone, which is fine for text but not
 // inside an attribute: AI- or user-written text (alt text, names) could
@@ -45,10 +44,6 @@ function escapeAttr(value) {
 
 function statusPill(status, labels) {
   return `<span class="status-pill status-${escapeAttr(status)}">${escapeHtml(labels[status] || status)}</span>`;
-}
-
-function gtsMoney(n) {
-  return `${gtsCurrency} ${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
 // ---------- dates ----------
@@ -100,384 +95,14 @@ function linesOf(value) {
   return value.split('\n').map((s) => s.trim()).filter(Boolean);
 }
 
-async function ensureProducts() {
-  if (gtsProducts.length) return gtsProducts;
-  try {
-    gtsProducts = await gtsApi('GET', '/products');
-  } catch (err) {
-    gtsProducts = [];
-  }
-  return gtsProducts;
-}
-
-function productImageSrc(product, image) {
-  return image.url || `${API}/products/${product._id}/images/${image.imageId}`;
-}
-
-// After anything that can create/finish/remove tasks: the plan and the GTS
+// After anything that can create/finish/remove tasks: Today, Tasks and these
 // pages can all change at once.
 function refreshGtsViews() {
   const page = currentPageName();
   if (page === 'leads') loadLeadsPage();
   if (page === 'content') loadContentPage();
-  if (page === 'products') loadProductsPage();
   refreshAllTaskViews();
 }
-
-// ================================================================
-// GTS DASHBOARD
-// ================================================================
-// Everything comes from one GET /dashboard call; its schedule is today's
-// shared plan narrowed to GTS blocks, so the numbers always agree with the
-// Today page, and the business sections are the same snapshot chat sees.
-
-const GTS_PRIORITY_LIMIT = 6;
-
-function blockMinutes(b) {
-  return Math.round((new Date(b.end) - new Date(b.start)) / 60000);
-}
-
-async function loadGtsDashboard() {
-  document.getElementById('gtsDate').textContent = new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  });
-  let data;
-  try {
-    data = await apiGet(`${API}/dashboard?workspace=gts`);
-  } catch (err) {
-    renderGtsDashboardUnavailable();
-    return;
-  }
-  if (currentWorkspace !== 'gts') return; // switched away while it loaded
-  if (data.currency) gtsCurrency = data.currency;
-  const goalById = new Map(data.goals.map((g) => [g.goal._id, g.goal]));
-  document.getElementById('gtsProfileNotice').classList.toggle('hidden', data.profileSaved !== false);
-  renderGtsStats(data);
-  renderGtsSchedule(data.schedule);
-  renderGtsPriorities(data.pending, data.schedule.blocks, goalById);
-  renderGtsGoals(data.goals);
-  if (data.sales) {
-    renderGtsSales(data.sales);
-    renderGtsFunnel(data.sales.funnel);
-    renderGtsContent(data.content);
-    renderGtsSeo(data.seo);
-  }
-}
-
-// Most likely cause: the deployed backend predates GET /dashboard.
-function renderGtsDashboardUnavailable() {
-  const container = document.getElementById('gtsScheduleContainer');
-  container.innerHTML = emptyStateHtml({
-    icon: 'alert',
-    title: "Couldn't load the dashboard",
-    message: 'Check that the backend is running and up to date, then reopen this page.',
-  });
-  renderIcons(container);
-  ['gtsPriorityContainer', 'gtsGoalsContainer', 'gtsSalesKpis', 'gtsFollowUps', 'gtsFunnel', 'gtsContentKpis', 'gtsReadyContent', 'gtsUpcomingContent', 'gtsSeoKpis', 'gtsSeoList'].forEach(
-    (id) => (document.getElementById(id).innerHTML = '')
-  );
-}
-
-function renderGtsStats({ schedule, pending, completed, goals }) {
-  const gtsMinutes = schedule.blocks.reduce((sum, b) => sum + blockMinutes(b), 0);
-  document.getElementById('gtsStatTime').textContent = fmtDuration(gtsMinutes);
-  document.getElementById('gtsStatTimeLabel').textContent = schedule.generatedAt
-    ? `GTS today · of ${fmtDuration(schedule.plannedMinutes)} planned`
-    : "Today isn't planned yet";
-
-  const overdue = pending.filter(({ task }) => isOverdue(task)).length;
-  document.getElementById('gtsStatPending').textContent = pending.length;
-  document.getElementById('gtsStatPendingLabel').textContent = overdue ? `Pending · ${overdue} overdue` : 'Pending tasks';
-
-  document.getElementById('gtsStatDone').textContent = completed.week;
-  document.getElementById('gtsStatDoneLabel').textContent = `Done this week · ${completed.today} today`;
-
-  const stale = goals.filter((g) => g.stale).length;
-  document.getElementById('gtsStatGoals').textContent = goals.length;
-  document.getElementById('gtsStatGoalsLabel').textContent = stale ? `Active goals · ${stale} stale` : 'Active goals';
-}
-
-function renderGtsSchedule(schedule) {
-  const container = document.getElementById('gtsScheduleContainer');
-  const { blocks, unscheduled } = schedule;
-  document.getElementById('gtsScheduleBadge').textContent = `${blocks.length} block${blocks.length === 1 ? '' : 's'}`;
-  container.innerHTML = '';
-
-  if (!blocks.length) {
-    container.innerHTML = !schedule.generatedAt
-      ? emptyStateHtml({
-          icon: 'calendar',
-          title: "Today isn't planned yet",
-          message: 'Plan your day to see where GTS work fits around everything else.',
-          actionLabel: 'Plan my day',
-          actionId: 'gtsEmptyPlanBtn',
-        })
-      : emptyStateHtml({
-          icon: 'calendar',
-          title: 'No GTS work scheduled today',
-          message: unscheduled.length ? "GTS tasks are pending but didn't fit today's hours." : 'Add a GTS task, then plan your day.',
-        });
-  } else {
-    const timeline = document.createElement('div');
-    timeline.className = 'timeline';
-    blocks.forEach((b) => {
-      const fixed = b.reason === 'fixed commitment';
-      const item = document.createElement('div');
-      item.className = 'timeline-item';
-      item.innerHTML = `
-        <div class="timeline-rail"><div class="timeline-dot${fixed ? ' fixed' : ''}"></div><div class="timeline-line"></div></div>
-        <div class="timeline-content">
-          <div>
-            <div class="timeline-time">${fmtBlockTime(b.start)} – ${fmtBlockTime(b.end)} · ${blockMinutes(b)} min</div>
-            <div class="timeline-title" role="button" tabindex="0" data-id="${b.taskId}" aria-label="Edit task: ${escapeAttr(b.title || 'untitled')}">${escapeHtml(b.title || '(untitled)')}</div>
-            ${fixed ? '<div class="timeline-tags"><span class="badge">Fixed commitment</span></div>' : ''}
-          </div>
-        </div>
-      `;
-      timeline.appendChild(item);
-    });
-    container.appendChild(timeline);
-  }
-
-  if (unscheduled.length) {
-    const head = document.createElement('p');
-    head.className = 'dash-subhead';
-    head.textContent = "Didn't fit today";
-    const ul = document.createElement('ul');
-    ul.className = 'unscheduled-list';
-    unscheduled.forEach((u) => {
-      const li = document.createElement('li');
-      li.className = 'unscheduled-item';
-      li.innerHTML = `<span class="u-title">${escapeHtml(u.title || '(untitled)')}</span><span class="u-reason">${escapeHtml(u.reason || '')}</span>`;
-      ul.appendChild(li);
-    });
-    container.append(head, ul);
-  }
-
-  renderIcons(container);
-  const planBtn = document.getElementById('gtsEmptyPlanBtn');
-  if (planBtn) planBtn.addEventListener('click', runPlanDay);
-  container.querySelectorAll('.timeline-title[data-id]').forEach((el) =>
-    el.addEventListener('click', () => openTaskModalById(el.dataset.id))
-  );
-}
-
-function renderGtsPriorities(pending, blocks, goalById) {
-  const container = document.getElementById('gtsPriorityContainer');
-  container.innerHTML = '';
-
-  if (!pending.length) {
-    container.innerHTML = emptyStateHtml({
-      icon: 'check',
-      title: 'Nothing pending for GTS',
-      message: 'Add the next thing the business needs from you.',
-      actionLabel: 'New task',
-      actionId: 'gtsEmptyNewTaskBtn',
-    });
-    renderIcons(container);
-    document.getElementById('gtsEmptyNewTaskBtn').addEventListener('click', () => openTaskModal());
-    return;
-  }
-
-  const startByTaskId = new Map(blocks.map((b) => [b.taskId, b.start]));
-  const list = document.createElement('div');
-  list.className = 'task-list';
-  pending.slice(0, GTS_PRIORITY_LIMIT).forEach(({ task: t }) => {
-    const goal = t.goalId ? goalById.get(t.goalId) : null;
-    const metaParts = [goal ? escapeHtml(splitGoalTitle(goal).title) : 'Standalone'];
-    if (TASK_CATEGORY_LABELS[t.category]) metaParts.unshift(TASK_CATEGORY_LABELS[t.category]);
-    if (t.effortMinutes) metaParts.push(`${t.effortMinutes} min`);
-    const start = startByTaskId.get(t._id);
-    if (start) metaParts.push(`Today ${fmtBlockTime(start)}`);
-    const card = document.createElement('div');
-    card.className = 'task-card';
-    card.innerHTML = `
-      <button class="task-check" data-id="${t._id}" role="checkbox" aria-checked="false" aria-label="Completed: ${escapeAttr(t.title)}"></button>
-      <div class="task-card-body">
-        <div class="task-card-title" role="button" tabindex="0" aria-label="Edit task: ${escapeAttr(t.title)}">${escapeHtml(t.title)}</div>
-        <div class="task-card-meta">${metaParts.join(' · ')}</div>
-      </div>
-      <span class="task-card-due${isOverdue(t) ? ' overdue' : ''}">${dueLabel(t)}</span>
-    `;
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.task-check')) return;
-      openTaskModal(t);
-    });
-    card.querySelector('.task-check').addEventListener('click', async (e) => {
-      e.stopPropagation();
-      await fetch(`${API}/tasks/${t._id}/status`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ status: 'done' }) });
-      showToast('Task marked complete.');
-      refreshGtsViews();
-    });
-    list.appendChild(card);
-  });
-  container.appendChild(list);
-
-  if (pending.length > GTS_PRIORITY_LIMIT) {
-    const caption = document.createElement('p');
-    caption.className = 'dash-caption';
-    caption.textContent = `Top ${GTS_PRIORITY_LIMIT} of ${pending.length}, highest priority first.`;
-    container.appendChild(caption);
-  }
-}
-
-function renderGtsGoals(goals) {
-  const container = document.getElementById('gtsGoalsContainer');
-  if (!goals.length) {
-    container.innerHTML = emptyStateHtml({
-      icon: 'target',
-      title: 'No GTS goals yet',
-      message: 'Goals give GTS tasks their priority weight, so the planner knows what matters most.',
-      actionLabel: 'New goal',
-      actionId: 'gtsEmptyNewGoalBtn',
-    });
-    renderIcons(container);
-    document.getElementById('gtsEmptyNewGoalBtn').addEventListener('click', openGoalModal);
-    return;
-  }
-
-  container.innerHTML = `<div class="dash-goal-list">${goals
-    .map(({ goal, total, done, stale }) => {
-      const { title } = splitGoalTitle(goal);
-      const pct = total ? Math.round((done / total) * 100) : 0;
-      return `
-        <div class="dash-goal">
-          <div class="dash-goal-top">
-            <span class="dash-goal-title">${escapeHtml(title)}</span>
-            <span class="badge badge-primary">${escapeHtml(goal.weight)}</span>
-          </div>
-          <div class="goal-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${escapeAttr(title)} progress"><div class="goal-progress-fill" style="width:${pct}%"></div></div>
-          <div class="goal-card-stats">
-            <span>${done} of ${total} task${total === 1 ? '' : 's'} done</span>
-            ${stale ? '<span class="dash-stale">No activity in 3+ weeks</span>' : ''}
-          </div>
-        </div>
-      `;
-    })
-    .join('')}</div>`;
-}
-
-function kpisHtml(items) {
-  return items
-    .map(([label, value]) => `<div class="dash-kpi"><div class="dash-kpi-value">${escapeHtml(value)}</div><div class="dash-kpi-label">${escapeHtml(label)}</div></div>`)
-    .join('');
-}
-
-// rows: [{ id, title, meta, side (html) }]; onClick(id)
-function renderDashList(container, rows, emptyText, onClick) {
-  if (!rows.length) {
-    container.innerHTML = `<p class="dash-empty">${escapeHtml(emptyText)}</p>`;
-    return;
-  }
-  container.innerHTML = `<div class="dash-list">${rows
-    .map(
-      (r) => `
-      <button type="button" class="dash-item" data-id="${escapeAttr(r.id)}">
-        <span class="dash-item-main">
-          <span class="dash-item-title">${escapeHtml(r.title)}</span>
-          ${r.meta ? `<span class="dash-item-meta">${escapeHtml(r.meta)}</span>` : ''}
-        </span>
-        <span class="dash-item-side">${r.side || ''}</span>
-      </button>`
-    )
-    .join('')}</div>`;
-  container.querySelectorAll('.dash-item').forEach((el) => el.addEventListener('click', () => onClick(el.dataset.id)));
-}
-
-function renderGtsSales(sales) {
-  const open = OPEN_LEAD_STATUSES.reduce((n, s) => n + (sales.byStatus[s] || 0), 0);
-  document.getElementById('gtsSalesKpis').innerHTML = kpisHtml([
-    ['Open leads', String(open)],
-    ['In quotes / talks', gtsMoney(sales.pipelineValue)],
-    ['Won this month', sales.wonThisMonth.count ? `${sales.wonThisMonth.count} · ${gtsMoney(sales.wonThisMonth.value)}` : '0'],
-  ]);
-  const rows = sales.followUpsDue.map((l) => {
-    const due = dueInfo(l.nextFollowUpAt);
-    return { id: l._id, title: l.name, side: `<span class="due-label ${due.cls}">${escapeHtml(due.text)}</span>${statusPill(l.status, LEAD_STATUS_LABELS)}` };
-  });
-  let empty = sales.total ? 'No follow-ups due today.' : 'No leads yet — add one or use Find leads.';
-  if (sales.unscheduledCount) empty += ` ${sales.unscheduledCount} open lead${sales.unscheduledCount === 1 ? ' has' : 's have'} no follow-up scheduled.`;
-  const container = document.getElementById('gtsFollowUps');
-  renderDashList(container, rows, empty, openLeadModal);
-  if (rows.length && sales.followUpsDueCount > rows.length) {
-    container.insertAdjacentHTML('beforeend', `<p class="dash-caption">${sales.followUpsDueCount - rows.length} more due.</p>`);
-  }
-}
-
-// One series (lead count by stage), so no legend: each row names its stage,
-// shows its count, and the share of the previous stage that made it here.
-function renderGtsFunnel(funnel) {
-  const container = document.getElementById('gtsFunnel');
-  const total = funnel[0] ? funnel[0].count : 0;
-  const won = funnel[funnel.length - 1] ? funnel[funnel.length - 1].count : 0;
-  document.getElementById('gtsFunnelBadge').textContent = total ? `${Math.round((won / total) * 100)}% won` : 'No leads yet';
-  if (!total) {
-    container.innerHTML = '<p class="dash-empty">The funnel fills in as leads move from contacted to won.</p>';
-    return;
-  }
-  container.innerHTML = `<div class="funnel">${funnel
-    .map((step, i) => {
-      const prev = i > 0 ? funnel[i - 1].count : null;
-      const rate = prev ? Math.round((step.count / prev) * 100) : null;
-      const width = (step.count / total) * 100;
-      const detail = `${step.label}: ${step.count} lead${step.count === 1 ? '' : 's'}${rate !== null ? ` — ${rate}% of ${funnel[i - 1].label.toLowerCase()}` : ''}, ${Math.round(width)}% of all leads`;
-      return `
-        <div class="funnel-row" tabindex="0" title="${escapeAttr(detail)}" aria-label="${escapeAttr(detail)}">
-          <span class="funnel-label">${escapeHtml(step.label)}</span>
-          <span class="funnel-track"><span class="funnel-bar${step.count ? ' nonzero' : ''}" style="width:${width}%"></span></span>
-          <span class="funnel-value">${step.count}${rate !== null ? `<span class="funnel-rate">${rate}%</span>` : ''}</span>
-        </div>`;
-    })
-    .join('')}</div>`;
-}
-
-function contentMeta(c) {
-  return [FORMAT_LABELS[c.format], PLATFORM_LABELS[c.platform]].filter(Boolean).join(' · ');
-}
-
-function renderGtsContent(content) {
-  document.getElementById('gtsContentKpis').innerHTML = kpisHtml([
-    ['Ready for creation', String(content.byStatus.ready_for_creation || 0)],
-    ['Planned / ideas', String((content.byStatus.planned || 0) + (content.byStatus.idea || 0))],
-    ['Published, 30 days', String(content.publishedLast30Days)],
-    ['Enquiries, 30 days', String(content.enquiriesLast30Days)],
-  ]);
-  const row = (c) => ({ id: c._id, title: c.title, meta: contentMeta(c), side: c.scheduledFor ? `<span class="due-label">${escapeHtml(fmtDay(dueDay(c.scheduledFor)))}</span>` : '' });
-  renderDashList(document.getElementById('gtsReadyContent'), content.readyForCreation.map(row), 'Nothing waiting to be made.', openContentModal);
-  renderDashList(
-    document.getElementById('gtsUpcomingContent'),
-    content.upcoming.map((c) => ({ ...row(c), side: `<span class="due-label">${escapeHtml(fmtDay(dueDay(c.scheduledFor)))}</span>${statusPill(c.status, CONTENT_STATUS_LABELS)}` })),
-    content.total ? 'Nothing scheduled for the next 7 days.' : 'No content yet — try Plan with AI.',
-    openContentModal
-  );
-}
-
-function renderGtsSeo(seo) {
-  document.getElementById('gtsSeoKpis').innerHTML = kpisHtml([
-    ['Products', String(seo.total)],
-    ['Average SEO', seo.averageScore != null ? `${seo.averageScore}%` : '—'],
-    ['Need work', String(seo.incompleteCount)],
-  ]);
-  renderDashList(
-    document.getElementById('gtsSeoList'),
-    seo.incomplete.map((p) => ({
-      id: p._id,
-      title: p.name,
-      meta: `Missing: ${p.missing.slice(0, 3).join(', ')}${p.missing.length > 3 ? '…' : ''}`,
-      side: `<span class="meter" aria-hidden="true"><span class="meter-fill" style="width:${p.score}%"></span></span><span>${p.score}%</span>`,
-    })),
-    seo.total ? "Every product's SEO is complete." : 'No products yet — add your first one on the Products page.',
-    openProductModal
-  );
-}
-
-document.getElementById('gtsNewTaskBtn').addEventListener('click', () => openTaskModal());
-document.getElementById('gtsPlanDayBtn').addEventListener('click', runPlanDay);
-document.getElementById('gtsAllTasksBtn').addEventListener('click', () => showPage('tasks', { focus: true }));
-document.getElementById('gtsAllGoalsBtn').addEventListener('click', () => showPage('goals', { focus: true }));
-document.querySelectorAll('[data-goto]').forEach((btn) => btn.addEventListener('click', () => showPage(btn.dataset.goto, { focus: true })));
 
 // ================================================================
 // BUSINESS PROFILE
@@ -532,14 +157,13 @@ document.getElementById('bpSaveBtn').addEventListener('click', (e) => withBusy(e
     gtsCurrency = saved.currency || gtsCurrency;
     profileModal.close();
     showToast('Business profile saved.');
-    if (currentPageName() === 'gts') loadGtsDashboard();
   } catch (err) {
     if (/website/i.test(err.message)) setFieldError(document.getElementById('bpWebsite'), err.message);
     else if (/follow-up/i.test(err.message)) setFieldError(document.getElementById('bpFollowUp'), err.message);
     else showToast(err.message, 'danger');
   }
 }));
-['gtsProfileBtn', 'gtsProfileNoticeBtn', 'settingsProfileBtn'].forEach((id) => document.getElementById(id).addEventListener('click', openProfileModal));
+document.getElementById('settingsProfileBtn').addEventListener('click', openProfileModal);
 
 // ================================================================
 // LEADS
@@ -680,14 +304,14 @@ function renderLeadFollowUp() {
   if (!l) {
     document.getElementById('lmFollowUpLabel').textContent = 'First contact on';
     date.value = localDateString();
-    hint.textContent = 'A "Contact" task goes into your plan for that day. Clear the date to skip it.';
+    hint.textContent = 'A "Contact" task goes onto Today on that day. Clear the date to skip it.';
     return;
   }
   document.getElementById('lmFollowUpLabel').textContent = 'Next follow-up';
   date.value = dueDay(l.nextFollowUpAt);
   const pendingTask = (l.tasks || []).find((t) => t.status === 'pending');
   if (closed) hint.textContent = `This lead is ${l.status} — no follow-ups needed.`;
-  else if (pendingTask) hint.textContent = `"${pendingTask.title}" is in your tasks for ${fmtDay(dueDay(pendingTask.deadline))}. Pick another date and Schedule to move it.`;
+  else if (pendingTask) hint.textContent = `"${pendingTask.title}" is in your tasks for ${fmtDay(pendingTask.date).toLowerCase()}. Pick another date and Schedule to move it.`;
   else hint.textContent = 'Nothing scheduled. Leave the date empty and press Schedule to use your usual gap.';
 }
 
@@ -787,7 +411,7 @@ document.getElementById('lmScheduleBtn').addEventListener('click', (e) => withBu
   const date = document.getElementById('lmFollowUpDate').value;
   try {
     const { task } = await gtsApi('POST', `/leads/${editingLead._id}/follow-up`, date ? { date } : {});
-    showToast(`"${task.title}" scheduled for ${fmtDay(dueDay(task.deadline)).toLowerCase()}.`);
+    showToast(`"${task.title}" scheduled for ${fmtDay(task.date).toLowerCase()}.`);
     await openLeadModal(editingLead._id);
     refreshGtsViews();
   } catch (err) {
@@ -943,7 +567,7 @@ document.getElementById('rsSaveBtn').addEventListener('click', (e) => withBusy(e
     const { created, skipped } = await gtsApi('POST', '/leads/bulk', { leads, createTasks });
     researchModal.close();
     document.getElementById('rsText').value = '';
-    showToast(`Saved ${created.length} lead${created.length === 1 ? '' : 's'}${createTasks && created.length ? ' and added contact tasks to your plan' : ''}.`);
+    showToast(`Saved ${created.length} lead${created.length === 1 ? '' : 's'}${createTasks && created.length ? ' and added contact tasks' : ''}.`);
     if (skipped.length) showToast(`Skipped ${skipped.map((s) => `${s.name} (${s.reason})`).join('; ')}.`, 'danger');
     leadStatusFilter = 'open';
     document.querySelectorAll('#leadFilterTabs .filter-tab').forEach((b) => b.classList.toggle('active', b.dataset.status === 'open'));
@@ -966,11 +590,7 @@ let cachedContent = [];
 async function loadContentPage() {
   const container = document.getElementById('contentListContainer');
   try {
-    const [items] = await Promise.all([
-      gtsApi('GET', `/content${contentStatusFilter ? `?status=${contentStatusFilter}` : ''}`),
-      ensureProducts(),
-    ]);
-    cachedContent = items;
+    cachedContent = await gtsApi('GET', `/content${contentStatusFilter ? `?status=${contentStatusFilter}` : ''}`);
   } catch (err) {
     container.innerHTML = emptyStateHtml({ icon: 'alert', title: "Couldn't load content", message: 'Check that the backend is running and up to date.' });
     renderIcons(container);
@@ -979,9 +599,8 @@ async function loadContentPage() {
   renderContentList();
 }
 
-function productName(id) {
-  const p = id && gtsProducts.find((x) => x._id === id);
-  return p ? p.name : '';
+function contentMeta(c) {
+  return [FORMAT_LABELS[c.format], PLATFORM_LABELS[c.platform]].filter(Boolean).join(' · ');
 }
 
 function renderContentList() {
@@ -1012,7 +631,7 @@ function renderContentList() {
     row.setAttribute('role', 'button');
     row.tabIndex = 0;
     row.setAttribute('aria-label', `Open content: ${c.title}`);
-    const meta = [contentMeta(c), productName(c.productId)].filter(Boolean).join(' · ');
+    const meta = contentMeta(c);
     row.innerHTML = `
       <div class="gts-row-main">
         <div class="gts-row-title"><span>${escapeHtml(c.title)}</span>${c.source === 'ai' ? '<span class="badge">AI plan</span>' : ''}</div>
@@ -1042,17 +661,6 @@ const contentModal = gtsModal('contentModalBackdrop');
 let editingContent = null;
 const PERF_FIELDS = { reach: 'cmPerfReach', likes: 'cmPerfLikes', comments: 'cmPerfComments', shares: 'cmPerfShares', saves: 'cmPerfSaves', enquiries: 'cmPerfEnquiries' };
 
-function fillProductSelect(select, currentId) {
-  select.innerHTML = '<option value="">No product</option>';
-  gtsProducts.forEach((p) => {
-    const opt = document.createElement('option');
-    opt.value = p._id;
-    opt.textContent = p.name;
-    select.appendChild(opt);
-  });
-  select.value = currentId || '';
-}
-
 function updateContentFieldVisibility() {
   document.getElementById('cmScenesField').classList.toggle('hidden', !VIDEO_FORMATS.includes(document.getElementById('cmFormat').value));
   document.getElementById('cmPublishedFields').classList.toggle('hidden', document.getElementById('cmStatus').value !== 'published');
@@ -1062,7 +670,6 @@ document.getElementById('cmStatus').addEventListener('change', updateContentFiel
 
 async function openContentModal(id) {
   editingContent = null;
-  await ensureProducts();
   if (id) {
     try {
       editingContent = await gtsApi('GET', `/content/${id}`);
@@ -1076,7 +683,6 @@ async function openContentModal(id) {
   set('cmTitle', c.title);
   set('cmPlatform', c.platform || 'instagram');
   set('cmFormat', c.format || 'post');
-  fillProductSelect(document.getElementById('cmProduct'), c.productId);
   set('cmDate', dueDay(c.scheduledFor));
   set('cmStatus', c.status || 'idea');
   set('cmObjective', c.objective);
@@ -1095,7 +701,7 @@ async function openContentModal(id) {
   document.getElementById('cmDeleteBtn').classList.toggle('hidden', !editingContent);
   document.getElementById('cmActions').classList.toggle('hidden', !editingContent);
   const meta = document.getElementById('cmMeta');
-  const tasks = (c.tasks || []).map((t) => `<li>${escapeHtml(t.title)} — ${escapeHtml(t.status)}${t.deadline ? `, due ${escapeHtml(fmtDay(dueDay(t.deadline)))}` : ''}</li>`);
+  const tasks = (c.tasks || []).map((t) => `<li>${escapeHtml(t.title)} — ${escapeHtml(t.status)}${t.date ? `, for ${escapeHtml(fmtDay(t.date).toLowerCase())}` : ''}</li>`);
   meta.innerHTML = editingContent
     ? `<div>${c.source === 'ai' ? 'Drafted by the AI planner — check facts before publishing.' : 'Added by you.'}</div>${tasks.length ? `<div>Production tasks:</div><ul>${tasks.join('')}</ul>` : ''}`
     : '';
@@ -1111,7 +717,6 @@ function contentPayload() {
     title: v('cmTitle').trim(),
     platform: v('cmPlatform'),
     format: v('cmFormat'),
-    productId: v('cmProduct') || null,
     scheduledFor: v('cmDate') || null,
     status: v('cmStatus'),
     objective: v('cmObjective'),
@@ -1183,7 +788,7 @@ document.getElementById('cmTaskBtn').addEventListener('click', (e) => withBusy(e
   try {
     if (!(await saveContentForm())) return;
     const { task, created } = await gtsApi('POST', `/content/${editingContent._id}/task`);
-    showToast(created ? `"${task.title}" added to your plan.` : `"${task.title}" is already in your tasks.`);
+    showToast(created ? `"${task.title}" added to your tasks.` : `"${task.title}" is already in your tasks.`);
     await openContentModal(editingContent._id);
     refreshGtsViews();
   } catch (err) {
@@ -1211,12 +816,7 @@ document.getElementById('contentNewBtn').addEventListener('click', () => openCon
 
 const planModal = gtsModal('planModalBackdrop');
 
-async function openPlanModal() {
-  await ensureProducts();
-  const list = document.getElementById('pmProducts');
-  list.innerHTML = gtsProducts.length
-    ? gtsProducts.map((p) => `<label><input type="checkbox" value="${escapeAttr(p._id)}" /> ${escapeHtml(p.name)}${p.sport ? ` <span class="field-hint">· ${escapeHtml(p.sport)}</span>` : ''}</label>`).join('')
-    : '<span class="field-hint">No products yet — the plan will be about GTS in general. Add products on the Products page to feature them.</span>';
+function openPlanModal() {
   document.getElementById('pmStart').value = localDateString();
   planModal.open();
 }
@@ -1227,7 +827,7 @@ document.getElementById('pmGenerateBtn').addEventListener('click', (e) => {
   withBusy(btn, async () => {
     const brief = document.getElementById('pmBrief').value.trim();
     if (!brief) {
-      setFieldError(document.getElementById('pmBrief'), 'Describe the campaign or goal first.');
+      setFieldError(document.getElementById('pmBrief'), 'Describe the campaign first.');
       return;
     }
     const label = btn.querySelector('.btn-label');
@@ -1235,7 +835,6 @@ document.getElementById('pmGenerateBtn').addEventListener('click', (e) => {
     try {
       const items = await gtsApi('POST', '/content/plan', {
         brief,
-        productIds: [...document.querySelectorAll('#pmProducts input:checked')].map((cb) => cb.value),
         count: Number(document.getElementById('pmCount').value),
         platform: document.getElementById('pmPlatform').value,
         startDate: document.getElementById('pmStart').value || null,
@@ -1256,338 +855,3 @@ document.getElementById('pmGenerateBtn').addEventListener('click', (e) => {
 });
 
 document.getElementById('contentPlanBtn').addEventListener('click', openPlanModal);
-
-// ================================================================
-// PRODUCTS
-// ================================================================
-
-async function loadProductsPage() {
-  const container = document.getElementById('productGridContainer');
-  try {
-    gtsProducts = await gtsApi('GET', '/products');
-  } catch (err) {
-    container.innerHTML = emptyStateHtml({ icon: 'alert', title: "Couldn't load products", message: 'Check that the backend is running and up to date.' });
-    renderIcons(container);
-    return;
-  }
-  renderProductGrid();
-}
-
-function renderProductGrid() {
-  const container = document.getElementById('productGridContainer');
-  container.innerHTML = '';
-  if (!gtsProducts.length) {
-    container.innerHTML = emptyStateHtml({
-      icon: 'tag',
-      title: 'No products yet',
-      message: 'Add your real products and photos — content plans and SEO drafts are built from them.',
-      actionLabel: 'New product',
-      actionId: 'productsEmptyNewBtn',
-    });
-    renderIcons(container);
-    document.getElementById('productsEmptyNewBtn').addEventListener('click', () => openProductModal(null));
-    return;
-  }
-  gtsProducts.forEach((p) => {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'product-card';
-    card.setAttribute('aria-label', `Open product: ${p.name}`);
-    const image = p.images[0];
-    const score = p.seoCompleteness ? p.seoCompleteness.score : 0;
-    const meta = [p.sport, p.category, p.price != null ? gtsMoney(p.price) : ''].filter(Boolean).join(' · ');
-    card.innerHTML = `
-      <div class="product-thumb">${image ? `<img src="${escapeAttr(productImageSrc(p, image))}" alt="${escapeAttr(image.alt || p.name)}" loading="lazy" />` : '<span data-icon="tag"></span>'}</div>
-      <div class="product-card-body">
-        <div class="product-card-top">
-          <span class="product-card-name">${escapeHtml(p.name)}</span>
-          ${statusPill(p.status, { draft: 'Draft', active: 'Active' })}
-        </div>
-        <div class="product-card-meta">${escapeHtml(meta || 'No details yet')}</div>
-        <div class="product-card-seo"><span class="meter" aria-hidden="true"><span class="meter-fill" style="width:${score}%"></span></span><span>SEO ${score}%</span></div>
-      </div>
-    `;
-    card.addEventListener('click', () => openProductModal(p._id));
-    container.appendChild(card);
-  });
-  renderIcons(container);
-}
-
-// ---------- product modal ----------
-
-const productModal = gtsModal('productModalBackdrop');
-let editingProduct = null;
-
-// "Q: ...\nA: ..." pairs; lines after a Q/A continue it.
-function parseFaq(text) {
-  const faq = [];
-  let current = null;
-  for (const raw of text.split('\n')) {
-    const line = raw.trim();
-    if (!line) continue;
-    const q = /^q[:.)]\s*(.*)$/i.exec(line);
-    const a = /^a[:.)]\s*(.*)$/i.exec(line);
-    if (q) {
-      current = { question: q[1], answer: '' };
-      faq.push(current);
-    } else if (a && current) current.answer = a[1];
-    else if (current) {
-      if (current.answer) current.answer += ` ${line}`;
-      else current.question += ` ${line}`;
-    }
-  }
-  return faq.filter((f) => f.question && f.answer);
-}
-function formatFaq(faq) {
-  return (faq || []).map((f) => `Q: ${f.question}\nA: ${f.answer}`).join('\n\n');
-}
-
-function updateCharCount(inputId, countId, max) {
-  const len = document.getElementById(inputId).value.length;
-  const el = document.getElementById(countId);
-  el.textContent = `${len}/${max}`;
-  el.classList.toggle('over', len > max);
-}
-document.getElementById('prSeoTitle').addEventListener('input', () => updateCharCount('prSeoTitle', 'prSeoTitleCount', 60));
-document.getElementById('prSeoMeta').addEventListener('input', () => updateCharCount('prSeoMeta', 'prSeoMetaCount', 160));
-
-function fillProductForm(p) {
-  const set = (id, value) => (document.getElementById(id).value = value == null ? '' : value);
-  set('prName', p.name);
-  set('prSport', p.sport);
-  set('prCategory', p.category);
-  set('prPrice', p.price);
-  set('prStatus', p.status || 'draft');
-  set('prSizes', (p.sizes || []).join(', '));
-  set('prColors', (p.colors || []).join(', '));
-  set('prDescription', p.description);
-  const seo = p.seo || {};
-  set('prSeoTitle', seo.title);
-  set('prSeoMeta', seo.metaDescription);
-  set('prSeoSlug', seo.slug);
-  set('prSeoStatus', seo.status || 'none');
-  set('prSeoKeywords', (seo.keywords || []).join(', '));
-  set('prSeoFaq', formatFaq(seo.faq));
-  set('prSeoDesc', seo.productDescription);
-  set('prSeoSocial', seo.socialCaption);
-  updateCharCount('prSeoTitle', 'prSeoTitleCount', 60);
-  updateCharCount('prSeoMeta', 'prSeoMetaCount', 160);
-}
-
-function renderProductExtras() {
-  const p = editingProduct;
-  const exists = Boolean(p);
-  document.getElementById('prSaveFirstHint').classList.toggle('hidden', exists);
-  document.getElementById('prPhotosSection').classList.toggle('hidden', !exists);
-  document.getElementById('prSeoSection').classList.toggle('hidden', !exists);
-  document.getElementById('prDeleteBtn').classList.toggle('hidden', !exists);
-  document.getElementById('productModalTitle').textContent = exists ? p.name : 'New product';
-  document.getElementById('prSaveBtn').textContent = exists ? 'Save changes' : 'Create product';
-  document.getElementById('prPriceLabel').textContent = `Price (${gtsCurrency})`;
-  if (!exists) return;
-
-  const { score, missing } = p.seoCompleteness;
-  document.getElementById('prSeoScore').textContent = `${score}% complete`;
-  document.getElementById('prSeoMissing').textContent = missing.length ? `Missing: ${missing.join(', ')}.` : 'Everything the checklist looks for is there.';
-  document.getElementById('prSeoTaskBtn').classList.toggle('hidden', score === 100);
-
-  const grid = document.getElementById('prPhotos');
-  grid.innerHTML = p.images
-    .map(
-      (img, i) => `
-      <div class="photo-item">
-        <img src="${escapeAttr(productImageSrc(p, img))}" alt="${escapeAttr(img.alt || `${p.name} photo ${i + 1}`)}" loading="lazy" />
-        <div class="photo-item-row">
-          <input type="text" class="inline-input" data-image="${escapeAttr(img._id)}" value="${escapeAttr(img.alt || '')}" placeholder="Alt text" aria-label="Alt text for photo ${i + 1}" maxlength="125" />
-          <button type="button" class="icon-btn" data-remove="${escapeAttr(img._id)}" data-icon="trash" aria-label="Remove photo ${i + 1}" style="width:30px;height:30px;"></button>
-        </div>
-      </div>`
-    )
-    .join('');
-  renderIcons(grid);
-  grid.querySelectorAll('input[data-image]').forEach((input) =>
-    input.addEventListener('change', async () => {
-      try {
-        editingProduct = await gtsApi('PATCH', `/products/${p._id}/images/${input.dataset.image}`, { alt: input.value });
-        renderProductExtras();
-      } catch (err) {
-        showToast(err.message, 'danger');
-      }
-    })
-  );
-  grid.querySelectorAll('[data-remove]').forEach((btn) =>
-    btn.addEventListener('click', async () => {
-      if (!(await confirmDialog('Remove photo?', 'The photo will be removed from this product.', 'Remove'))) return;
-      try {
-        editingProduct = await gtsApi('DELETE', `/products/${p._id}/images/${btn.dataset.remove}`);
-        renderProductExtras();
-        loadProductsPage();
-      } catch (err) {
-        showToast(err.message, 'danger');
-      }
-    })
-  );
-}
-
-async function openProductModal(id) {
-  editingProduct = null;
-  if (id) {
-    try {
-      editingProduct = await gtsApi('GET', `/products/${id}`);
-    } catch (err) {
-      showToast(err.message, 'danger');
-      return;
-    }
-  }
-  fillProductForm(editingProduct || {});
-  renderProductExtras();
-  productModal.open();
-}
-
-function productPayload() {
-  const v = (id) => document.getElementById(id).value;
-  return {
-    name: v('prName').trim(),
-    sport: v('prSport'),
-    category: v('prCategory'),
-    price: v('prPrice') === '' ? null : Number(v('prPrice')),
-    status: v('prStatus'),
-    sizes: v('prSizes'),
-    colors: v('prColors'),
-    description: v('prDescription'),
-    ...(editingProduct
-      ? {
-          seo: {
-            title: v('prSeoTitle'),
-            metaDescription: v('prSeoMeta'),
-            slug: v('prSeoSlug'),
-            status: v('prSeoStatus'),
-            keywords: v('prSeoKeywords'),
-            faq: parseFaq(v('prSeoFaq')),
-            productDescription: v('prSeoDesc'),
-            socialCaption: v('prSeoSocial'),
-          },
-        }
-      : {}),
-  };
-}
-
-async function saveProductForm() {
-  const payload = productPayload();
-  if (!payload.name) {
-    setFieldError(document.getElementById('prName'), 'Give the product a name.');
-    return null;
-  }
-  return editingProduct ? gtsApi('PATCH', `/products/${editingProduct._id}`, payload) : gtsApi('POST', '/products', payload);
-}
-
-document.getElementById('prCancelBtn').addEventListener('click', productModal.close);
-
-document.getElementById('prSaveBtn').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
-  const isNew = !editingProduct;
-  try {
-    const saved = await saveProductForm();
-    if (!saved) return;
-    gtsProducts = [];
-    if (isNew) {
-      // Stay open: photos and SEO need the product to exist first.
-      editingProduct = saved;
-      fillProductForm(saved);
-      renderProductExtras();
-      showToast('Product created — now add its photos and SEO.');
-    } else {
-      productModal.close();
-      showToast('Product saved.');
-    }
-    refreshGtsViews();
-  } catch (err) {
-    if (/price/i.test(err.message)) setFieldError(document.getElementById('prPrice'), err.message);
-    else showToast(err.message, 'danger');
-  }
-}));
-
-document.getElementById('prUpload').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  e.target.value = '';
-  if (!file || !editingProduct) return;
-  if (file.size > 5 * 1024 * 1024) {
-    showToast('That photo is over 5 MB — export a smaller JPEG and try again.', 'danger');
-    return;
-  }
-  const form = new FormData();
-  form.append('image', file);
-  try {
-    editingProduct = await gtsApi('POST', `/products/${editingProduct._id}/images`, form);
-    renderProductExtras();
-    showToast('Photo added.');
-    loadProductsPage();
-  } catch (err) {
-    showToast(err.message, 'danger');
-  }
-});
-
-document.getElementById('prPhotoUrlBtn').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
-  const input = document.getElementById('prPhotoUrl');
-  if (!input.value.trim() || !editingProduct) return;
-  try {
-    editingProduct = await gtsApi('POST', `/products/${editingProduct._id}/images`, { url: input.value.trim() });
-    input.value = '';
-    renderProductExtras();
-    loadProductsPage();
-  } catch (err) {
-    setFieldError(input, err.message);
-  }
-}));
-
-document.getElementById('prSeoBtn').addEventListener('click', (e) => {
-  const btn = e.currentTarget;
-  withBusy(btn, async () => {
-    if (!editingProduct) return;
-    const filled = ['prSeoTitle', 'prSeoMeta', 'prSeoDesc'].some((id) => document.getElementById(id).value.trim());
-    if (filled && !(await confirmDialog('Replace the SEO fields?', 'The SEO title, meta description, slug, keywords, FAQ and copy will be replaced with a new AI draft. Alt text you wrote yourself is kept.', 'Replace'))) return;
-    const label = btn.querySelector('.btn-label');
-    label.textContent = 'Writing…';
-    try {
-      if (!(await saveProductForm())) return;
-      const result = await gtsApi('POST', `/products/${editingProduct._id}/seo`);
-      editingProduct = result;
-      fillProductForm(result);
-      renderProductExtras();
-      showToast(`SEO draft written${result.photosDescribed ? ` using ${result.photosDescribed} photo${result.photosDescribed === 1 ? '' : 's'}` : ''} — review it, then set it to Approved.`);
-      refreshGtsViews();
-    } catch (err) {
-      showToast(err.message, 'danger');
-    } finally {
-      label.textContent = 'Write SEO draft with AI';
-    }
-  });
-});
-
-document.getElementById('prSeoTaskBtn').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
-  if (!editingProduct) return;
-  try {
-    if (!(await saveProductForm())) return;
-    const { task, created } = await gtsApi('POST', `/products/${editingProduct._id}/task`);
-    showToast(created ? `"${task.title}" added to your plan.` : `"${task.title}" is already in your tasks.`);
-    refreshGtsViews();
-  } catch (err) {
-    showToast(err.message, 'danger');
-  }
-}));
-
-document.getElementById('prDeleteBtn').addEventListener('click', async () => {
-  if (!editingProduct) return;
-  const ok = await confirmDialog('Delete product?', `"${editingProduct.name}", its photos and its pending SEO task will be deleted. Content that featured it is kept.`);
-  if (!ok) return;
-  try {
-    await gtsApi('DELETE', `/products/${editingProduct._id}`);
-    productModal.close();
-    gtsProducts = [];
-    showToast('Product deleted.');
-    refreshGtsViews();
-  } catch (err) {
-    showToast(err.message, 'danger');
-  }
-});
-
-document.getElementById('productsNewBtn').addEventListener('click', () => openProductModal(null));

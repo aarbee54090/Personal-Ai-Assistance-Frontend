@@ -1,12 +1,23 @@
-// Backend URL: the local backend when the page itself is opened locally,
-// the deployed Render backend everywhere else (e.g. on Vercel). This way
-// local development always tests local backend code, and the deployed
-// site never needs this line edited before a deploy.
-const PRODUCTION_API = 'https://personal-ai-assistance-vsyf.onrender.com/api';
-const API = ['localhost', '127.0.0.1'].includes(window.location.hostname)
-  ? 'http://localhost:3000/api'
-  : PRODUCTION_API;
+// Backend URL. Set by API_URL in frontend/.env (server.js hands it over as
+// config.js). Without it -- and always on the deployed site -- it's picked
+// here. Opened locally: the local backend on port 3000 of the same host
+// (localhost:5173 -> localhost:3000 counts as the same site, so the login
+// cookie is sent). Deployed: /api on this site's own domain, which
+// vercel.json forwards to the Render backend -- the browser only ever talks
+// to one site, so the login cookie stays first-party.
+const CONFIGURED_API = String((window.APP_CONFIG && window.APP_CONFIG.apiUrl) || '').trim().replace(/\/+$/, '');
+const API = CONFIGURED_API || (['localhost', '127.0.0.1'].includes(window.location.hostname)
+  ? `http://${window.location.hostname}:3000/api`
+  : '/api');
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+// Every backend call goes through here: it sends the login cookie, and a 401
+// (signed out, or the session expired) brings up the sign-in screen.
+async function apiFetch(url, options = {}) {
+  const res = await window.fetch(url, { ...options, credentials: 'include' });
+  if (res.status === 401) showLoginScreen();
+  return res;
+}
 
 // ---------- Icons (inline SVG, Feather-style, no external dependency) ----------
 
@@ -14,7 +25,6 @@ const ICONS = {
   home: '<path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
   chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
   check: '<polyline points="20 6 9 17 4 12"/>',
-  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   menu: '<line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>',
@@ -46,13 +56,14 @@ const ICONS = {
   refresh: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><polyline points="21 3 21 8 16 8"/>',
   pin: '<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/>',
   more: '<circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/><circle cx="5" cy="12" r="1" fill="currentColor"/>',
-  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
   users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
-  tag: '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>',
   sparkle: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>',
-  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
-  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  play: '<polygon points="7 4 20 12 7 20 7 4"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+  forward: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
+  coffee: '<path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/>',
+  history: '<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 14"/>',
 };
 
 // Prepends rather than replaces, so buttons keep their text labels.
@@ -80,30 +91,27 @@ function capitalize(s) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
-// Goals created through chat often embed the description in the title
-// ("Build X Description: long paragraph..."). Split it for display only --
-// the stored goal is left untouched.
-function splitGoalTitle(g) {
-  const m = /^([\s\S]*?)\s+Description:\s*([\s\S]*)$/i.exec((g && g.title) || '');
-  if (!m) return { title: g ? g.title : '', description: (g && g.definitionOfDone) || '' };
-  return { title: m[1].trim(), description: (g.definitionOfDone || m[2]).trim() };
-}
-
-function fmtDuration(minutes) {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
-  return `${h}h ${m}m`;
-}
-
+// "14:05", on the app's clock (the same timezone records are grouped by).
 function fmtBlockTime(iso) {
-  return new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const options = { hour: '2-digit', minute: '2-digit', hour12: false };
+  try {
+    return new Date(iso).toLocaleTimeString('en-US', appTimezone ? { ...options, timeZone: appTimezone } : options);
+  } catch {
+    return new Date(iso).toLocaleTimeString('en-US', options);
+  }
 }
 
 // fetch() only rejects on network failure, not on 4xx/5xx -- without this,
 // a failed save would still show a "saved" toast.
+// The server's own explanation (e.g. "Pick a time in the future…") rides
+// along as err.serverError, for the places that can show it.
 async function apiSend(url, method, body) {
-  const res = await fetch(url, { method, headers: JSON_HEADERS, body: body ? JSON.stringify(body) : undefined });
-  if (!res.ok) throw new Error(`${method} ${url} failed with ${res.status}`);
+  const res = await apiFetch(url, { method, headers: JSON_HEADERS, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) {
+    const err = new Error(`${method} ${url} failed with ${res.status}`);
+    err.serverError = res.status < 500 ? await res.json().then((d) => d && d.error).catch(() => null) : null;
+    throw err;
+  }
   return res.json();
 }
 
@@ -329,22 +337,20 @@ function switchToSession(sessionId) {
 
 // ---------- Router ----------
 
-const PAGES = ['gts', 'leads', 'content', 'products', 'today', 'chat', 'news', 'tasks', 'goals', 'notes', 'finance', 'calendar', 'settings'];
-// Pages that only exist in the GTS workspace (their UI lives in gts.js).
-const GTS_PAGES = new Set(['gts', 'leads', 'content', 'products']);
+const PAGES = ['today', 'tasks', 'records', 'calendar', 'chat', 'news', 'notes', 'finance', 'leads', 'content', 'settings'];
+// Everything not in the main four lives under "More" (index.html).
+const SECONDARY_PAGES = ['calendar', 'records', 'finance', 'news', 'leads', 'content', 'settings'];
 const PAGE_TITLES = {
-  gts: 'GTS Dashboard',
-  leads: 'Leads',
-  content: 'Content',
-  products: 'Products',
   today: 'Today',
+  tasks: 'Tasks',
+  records: 'Records',
+  calendar: 'Calendar',
   chat: 'Chat',
   news: 'Intelligence',
-  tasks: 'Tasks',
-  goals: 'Goals',
   notes: 'Notes',
   finance: 'Finance',
-  calendar: 'Calendar',
+  leads: 'Leads',
+  content: 'Content',
   settings: 'Settings',
 };
 
@@ -354,14 +360,15 @@ const PAGE_TITLES = {
 //   focus: move focus to the page title so screen readers announce the new
 //          page (only for user-initiated navigation)
 function showPage(name, { push = true, focus = false } = {}) {
-  // GTS pages belong to GTS, so reaching one any way (nav, URL, Back)
-  // switches the workspace there first.
-  if (GTS_PAGES.has(name) && currentWorkspace !== 'gts') setWorkspace('gts');
   const changed = document.getElementById('page-' + name).classList.contains('hidden');
   PAGES.forEach((p) => document.getElementById('page-' + p).classList.toggle('hidden', p !== name));
   document.querySelectorAll('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.page === name));
+  // A page under More marks More as where you are, and opens it on arrival.
+  const inMore = SECONDARY_PAGES.includes(name);
+  bottomMoreBtn.classList.toggle('active', inMore);
+  navMoreToggle.classList.toggle('active', inMore);
+  if (inMore && changed) setNavMoreOpen(true);
   document.getElementById('pageTitle').textContent = PAGE_TITLES[name];
-  document.getElementById('workspacePill').classList.toggle('hidden', !WORKSPACE_PAGES.has(name));
   document.title = `${PAGE_TITLES[name]} · Varsha AI`;
   if (push && location.hash !== `#${name}`) history.pushState(null, '', `#${name}`);
   if (changed) document.getElementById('main').scrollTop = 0;
@@ -369,15 +376,17 @@ function showPage(name, { push = true, focus = false } = {}) {
   closeDrawer();
 
   // The feed can't be scrolled while its page is hidden, so land on the
-  // latest message whenever Chat is opened.
-  if (name === 'chat') requestAnimationFrame(() => scrollToBottom(false));
-  if (name === 'gts') loadGtsDashboard();
-  if (name === 'leads') loadLeadsPage();
-  if (name === 'content') loadContentPage();
-  if (name === 'products') loadProductsPage();
+  // latest message whenever Chat is opened -- after picking up anything
+  // that arrived while it was closed (it's only polled while open).
+  if (name === 'chat') {
+    requestAnimationFrame(() => scrollToBottom(false));
+    refreshFeed();
+  }
   if (name === 'today') loadTodayPage();
   if (name === 'tasks') loadTasksPage();
-  if (name === 'goals') loadGoalsPage();
+  if (name === 'records') loadRecordsPage();
+  if (name === 'leads') loadLeadsPage();
+  if (name === 'content') loadContentPage();
   if (name === 'news') loadNewsPage();
   if (name === 'notes') loadNotesPage();
   if (name === 'finance') loadFinancePage();
@@ -395,28 +404,53 @@ window.addEventListener('popstate', () => {
   showPage(PAGES.includes(name) ? name : 'today', { push: false });
 });
 
-// ---------- Mobile sidebar drawer ----------
+// ---------- "More" pages ----------
+// Wide screens: a disclosure under the main four in the sidebar, remembered
+// between visits. Phones/tablets: the bottom bar's More opens the sidebar as
+// a drawer that shows only the secondary pages.
 
 const sidebar = document.getElementById('sidebar');
 const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-const menuToggleBtn = document.getElementById('menuToggleBtn');
+const bottomMoreBtn = document.getElementById('bottomMoreBtn');
+const navMoreToggle = document.getElementById('navMoreToggle');
+const NAV_MORE_KEY = 'navMoreOpen';
+
+function setNavMoreOpen(open, remember = false) {
+  document.getElementById('navSecondary').classList.toggle('collapsed', !open);
+  navMoreToggle.setAttribute('aria-expanded', String(open));
+  if (remember) {
+    try {
+      localStorage.setItem(NAV_MORE_KEY, open ? 'open' : 'closed');
+    } catch {
+      /* private mode: it just won't be remembered */
+    }
+  }
+}
+navMoreToggle.addEventListener('click', () => {
+  setNavMoreOpen(navMoreToggle.getAttribute('aria-expanded') !== 'true', true);
+});
+try {
+  setNavMoreOpen(localStorage.getItem(NAV_MORE_KEY) === 'open');
+} catch {
+  setNavMoreOpen(false);
+}
+
 function openDrawer() {
   sidebar.classList.add('open');
   sidebarBackdrop.classList.add('open');
-  menuToggleBtn.setAttribute('aria-expanded', 'true');
-  menuToggleBtn.setAttribute('aria-label', 'Close menu');
-  const active = sidebar.querySelector('.nav-item.active') || sidebar.querySelector('.nav-item');
-  if (active) active.focus({ preventScroll: true });
+  bottomMoreBtn.setAttribute('aria-expanded', 'true');
+  const list = document.getElementById('navSecondary');
+  const target = list.querySelector('.nav-item.active') || list.querySelector('.nav-item');
+  if (target) target.focus({ preventScroll: true });
 }
 function closeDrawer() {
   const wasOpen = sidebar.classList.contains('open');
   sidebar.classList.remove('open');
   sidebarBackdrop.classList.remove('open');
-  menuToggleBtn.setAttribute('aria-expanded', 'false');
-  menuToggleBtn.setAttribute('aria-label', 'Open menu');
-  if (wasOpen && sidebar.contains(document.activeElement)) menuToggleBtn.focus({ preventScroll: true });
+  bottomMoreBtn.setAttribute('aria-expanded', 'false');
+  if (wasOpen && sidebar.contains(document.activeElement)) bottomMoreBtn.focus({ preventScroll: true });
 }
-document.getElementById('menuToggleBtn').addEventListener('click', () => {
+bottomMoreBtn.addEventListener('click', () => {
   sidebar.classList.contains('open') ? closeDrawer() : openDrawer();
 });
 sidebarBackdrop.addEventListener('click', closeDrawer);
@@ -424,457 +458,717 @@ sidebarBackdrop.addEventListener('click', closeDrawer);
 // ---------- Notifications bell ----------
 
 document.getElementById('notificationsBtn').addEventListener('click', async () => {
-  const res = await fetch(`${API}/notifications?unreadOnly=true`);
-  const items = await res.json();
-  if (!items.length) {
-    showToast('No new notifications.');
-    return;
+  try {
+    const items = await apiGet(`${API}/notifications?unreadOnly=true`);
+    if (!items.length) {
+      showToast('No new notifications.');
+      return;
+    }
+    showToast(`${items.length} unread: ${items[0].title}`);
+    await apiSend(`${API}/notifications/read-all`, 'PATCH');
+  } catch (err) {
+    showToast("Couldn't load notifications — try again.", 'danger');
   }
-  showToast(`${items.length} unread: ${items[0].title}`);
-  await fetch(`${API}/notifications/read-all`, { method: 'PATCH' });
 });
 
-// ---------- Workspace ----------
-// Personal vs GTS. Filters the Tasks and Goals pages and what Chat sees and
-// creates; Today and Calendar always show every workspace, since both share
-// one day's capacity and one schedule. Remembered per browser.
+// ================================================================
+// TASKS: shared state, live timers, actions
+// ================================================================
+// Two kinds of task (backend models/Task.js): daily ones are due on their
+// day and carry a missed count until they're done; weekly ones are
+// free-time work. Every task has a timer. One runs at a time, and the
+// server records each session when it stops -- by hand, or by completing or
+// postponing the task.
 
-const WORKSPACE_LABELS = { personal: 'Personal', gts: 'GTS' };
-// 'general' has no label on purpose -- it's the unremarkable default.
-const TASK_CATEGORY_LABELS = { sales: 'Sales', content: 'Content', seo: 'SEO', website: 'Website', admin: 'Admin' };
-const WORKSPACE_PAGES = new Set(['chat', 'tasks', 'goals']);
+const WEEKDAY_ORDER = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const WEEKDAY_SHORT = { monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed', thursday: 'Thu', friday: 'Fri', saturday: 'Sat', sunday: 'Sun' };
+const KIND_LABELS = { daily: 'Daily', weekly: 'Weekly' };
 
-function loadWorkspacePreference() {
-  const stored = localStorage.getItem('workspace');
-  return WORKSPACE_LABELS[stored] ? stored : 'personal';
-}
-let currentWorkspace = loadWorkspacePreference();
+let cachedTasksAll = []; // every task, as GET /tasks describes it
+let todayData = null; // GET /tasks/today
+let clockSkewMs = 0; // the server's clock minus this browser's
+// The server's timezone (Asia/Kathmandu by default), from GET /tasks/today.
+// "Today" here must be the server's today, or a task added just after
+// midnight lands on the wrong day. Until it's known: this browser's zone.
+let appTimezone;
 
-// Records from before workspaces existed may come back without the field.
-function workspaceOf(item) {
-  return (item && item.workspace) || 'personal';
-}
-
-function workspaceTagHtml(item) {
-  return workspaceOf(item) === 'gts' ? '<span class="tag tag-workspace-gts">GTS</span>' : '';
-}
-
-function applyWorkspaceUi() {
-  document.querySelectorAll('#workspaceTabs .filter-tab').forEach((b) =>
-    b.classList.toggle('active', b.dataset.workspace === currentWorkspace)
-  );
-  const pill = document.getElementById('workspacePill');
-  pill.textContent = WORKSPACE_LABELS[currentWorkspace];
-  pill.classList.toggle('is-gts', currentWorkspace === 'gts');
-  document.querySelectorAll('.gts-nav').forEach((el) => el.classList.toggle('hidden', currentWorkspace !== 'gts'));
-  document.getElementById('messageInput').placeholder = `Ask Varsha anything… (${WORKSPACE_LABELS[currentWorkspace]})`;
+// 'YYYY-MM-DD' of an instant, in the app's timezone.
+function localDateString(date = new Date()) {
+  try {
+    return new Date(date).toLocaleDateString('en-CA', appTimezone ? { timeZone: appTimezone } : undefined);
+  } catch {
+    return new Date(date).toLocaleDateString('en-CA');
+  }
 }
 
-function setWorkspace(ws) {
-  if (ws === currentWorkspace) return;
-  currentWorkspace = ws;
-  localStorage.setItem('workspace', ws);
-  // Drop the old workspace's caches now, so the task modal can't offer its
-  // goals in the moment before the reload below lands.
-  cachedGoals = [];
-  cachedTasksAll = [];
-  applyWorkspaceUi();
-  if (ws !== 'gts' && GTS_PAGES.has(currentPageName())) showPage('today'); // its nav item just disappeared
-  refreshAllTaskViews();
-  showToast(`Switched to ${WORKSPACE_LABELS[ws]}.`);
+function serverNow() {
+  return Date.now() + clockSkewMs;
 }
-document.querySelectorAll('#workspaceTabs .filter-tab').forEach((btn) =>
-  btn.addEventListener('click', () => setWorkspace(btn.dataset.workspace))
-);
+function noteServerTime(iso) {
+  if (iso) clockSkewMs = new Date(iso).getTime() - Date.now();
+}
+function elapsedSince(iso) {
+  return iso ? Math.max(0, (serverNow() - new Date(iso).getTime()) / 1000) : 0;
+}
 
-// ---------- Shared state ----------
+// "0m" / "40s" / "25m" / "1h 05m"
+function fmtSpent(seconds) {
+  const s = Math.max(0, Math.round(seconds || 0));
+  if (!s) return '0m';
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const h = Math.floor(m / 60);
+  return h ? `${h}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`;
+}
+// "25:13" / "1:05:09"
+function fmtClock(seconds) {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  const h = Math.floor(s / 3600);
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
 
-let cachedGoals = []; // active goals in the current workspace
-let cachedTasksAll = []; // every task in the current workspace
-let cachedCapacityHours = null;
+function addDays(dateStr, days) {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+// "Today" / "Tomorrow" / "Yesterday" / "Fri, Oct 3" for a YYYY-MM-DD day.
+function dayLabel(dateStr) {
+  if (!dateStr) return '';
+  const today = localDateString();
+  if (dateStr === today) return 'Today';
+  if (dateStr === addDays(today, 1)) return 'Tomorrow';
+  if (dateStr === addDays(today, -1)) return 'Yesterday';
+  return new Date(`${dateStr}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
+}
 
-function populateTaskGoalSelect(select, goals, currentValue) {
-  select.innerHTML = '<option value="">No goal</option>';
-  goals.forEach((g) => {
-    const opt = document.createElement('option');
-    opt.value = g._id;
-    opt.textContent = splitGoalTitle(g).title;
-    select.appendChild(opt);
+// "Every day" / "Weekdays" / "Mon, Wed" / "Today" / "Free time" / "Every week"
+function scheduleText(t) {
+  if (t.kind === 'weekly') return t.repeat === 'weekly' ? 'Every week' : 'Free time';
+  if (t.repeat === 'everyday') return 'Every day';
+  if (t.repeat === 'weekdays') {
+    const days = WEEKDAY_ORDER.filter((d) => (t.days || []).includes(d));
+    if (days.length === 7) return 'Every day';
+    const monToFri = days.length === 5 && !days.includes('saturday') && !days.includes('sunday');
+    return monToFri ? 'Weekdays' : days.map((d) => WEEKDAY_SHORT[d]).join(', ');
+  }
+  return dayLabel(t.date);
+}
+
+function missedTagHtml(t) {
+  return t.missedDays ? `<span class="tag tag-missed">Missed ${t.missedDays} day${t.missedDays === 1 ? '' : 's'}</span>` : '';
+}
+
+// Finished for now: a one-off that's done, a daily repeat done today, a
+// weekly repeat done this week.
+function isChecked(t) {
+  if (t.repeat === 'once') return t.status === 'done';
+  return t.kind === 'weekly' ? !!t.doneThisWeek : !!t.doneToday;
+}
+
+// Every live timer on screen is an element with data-since (when its
+// session started). data-base adds seconds already done before it;
+// data-format="spent" shows "25m" instead of a clock.
+function tickTimers() {
+  document.querySelectorAll('[data-since]').forEach((el) => {
+    const secs = Number(el.dataset.base || 0) + elapsedSince(el.dataset.since);
+    el.textContent = el.dataset.format === 'spent' ? fmtSpent(secs) : fmtClock(secs);
   });
-  select.value = currentValue || '';
+}
+setInterval(tickTimers, 1000);
+
+function liveAttrs(since, base = 0, format = 'clock') {
+  return since ? `data-since="${escapeHtml(since)}" data-base="${base}" data-format="${format}"` : '';
 }
 
-// Any task mutation can change today's schedule, goal progress, and the
-// tasks list at once -- reload everything that could be affected rather
-// than tracking exactly which page needs which refresh.
+// The running timer stays visible in the top bar on every page.
+function renderTimerPill() {
+  const pill = document.getElementById('timerPill');
+  const time = document.getElementById('timerPillTime');
+  const running = todayData && todayData.running;
+  pill.classList.toggle('hidden', !running);
+  if (!running) {
+    delete time.dataset.since;
+    return;
+  }
+  time.dataset.since = running.timerStartedAt;
+  document.getElementById('timerPillTitle').textContent = running.title;
+  pill.setAttribute('aria-label', `Timer running on ${running.title}. Open Today.`);
+  tickTimers();
+}
+document.getElementById('timerPill').addEventListener('click', () => showPage('today', { focus: true }));
+
+function postponeToast({ task, day }) {
+  if (!day) return "Moved to the back of today's line.";
+  if (task.kind === 'daily' && task.repeat !== 'once') return `Off until ${dayLabel(day).toLowerCase()} — today still counts as missed.`;
+  return `Postponed to ${dayLabel(day).toLowerCase()}.`;
+}
+const ACTION_TOASTS = {
+  start: (r) => {
+    // Two starts at the same moment: the server keeps the later one running.
+    if (!r.task.timerStartedAt) return 'Another timer started at the same moment — that one is running.';
+    return r.stopped.length ? `Timer started. Stopped "${r.stopped[0].title}".` : 'Timer started.';
+  },
+  stop: (r) => (r.log ? `Stopped — ${fmtSpent(r.log.seconds)} recorded.` : 'Timer stopped.'),
+  complete: (r) => (r.log && r.log.seconds ? `Done — ${fmtSpent(r.log.seconds)} recorded.` : 'Done.'),
+  reopen: () => 'Reopened.',
+  postpone: postponeToast,
+};
+
+// start / stop / complete / reopen / postpone, from any page.
+async function taskAction(id, action, body) {
+  try {
+    const result = await apiSend(`${API}/tasks/${id}/${action}`, 'POST', body || {});
+    showToast(ACTION_TOASTS[action](result));
+    await refreshAllTaskViews();
+    return result;
+  } catch (err) {
+    showToast(err.serverError || "Couldn't update that task — try again.", 'danger');
+    return null;
+  }
+}
+
+// Any task change can move Today, the Tasks list, the records and the
+// calendar at once -- reload what could be affected rather than tracking
+// exactly which page needs which refresh.
 async function refreshAllTaskViews() {
+  const page = currentPageName();
   await Promise.all([
     loadTodayPage(),
     loadTasksPage(),
-    loadGoalsPage(),
-    currentWorkspace === 'gts' ? loadGtsDashboard() : null,
+    page === 'records' ? loadRecordsPage() : null,
+    page === 'calendar' ? loadCalendarPage() : null,
   ]);
 }
 
-// Opens the edit modal from just an id. The cache only holds the current
-// workspace, so anything else is fetched in full -- opening the modal with a
-// partial task would save blanks over its real impact/effort/deadline.
+// Opens the edit modal from just an id (calendar, records, chat links).
 async function openTaskModalById(id) {
   let task = cachedTasksAll.find((t) => t._id === id);
   if (!task) {
     try {
       task = await apiGet(`${API}/tasks/${id}`);
     } catch (err) {
-      showToast("Couldn't load that task — try again.", 'danger');
+      showToast("Couldn't load that task — it may have been deleted.", 'danger');
       return;
     }
   }
   openTaskModal(task);
 }
 
+function closeAllMenus() {
+  document.querySelectorAll('.more-menu.open').forEach((m) => {
+    const hadFocus = m.contains(document.activeElement);
+    m.classList.remove('open');
+    const trigger = m.parentElement && m.parentElement.querySelector('[aria-haspopup]');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    // Escape from inside the menu: focus goes back to what opened it.
+    if (hadFocus && trigger) trigger.focus({ preventScroll: true });
+  });
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.timeline-actions, .focus-postpone')) closeAllMenus();
+});
+
+// Opens a small menu (postpone: Later today / Tomorrow) from its trigger;
+// picking an item closes it and calls onPick with the item's data-until.
+function wireMenu(trigger, menu, onPick) {
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const wasOpen = menu.classList.contains('open');
+    closeAllMenus();
+    if (wasOpen) return;
+    menu.classList.add('open');
+    trigger.setAttribute('aria-expanded', 'true');
+    menu.querySelector('button').focus();
+  });
+  menu.querySelectorAll('[data-until]').forEach((btn) =>
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeAllMenus();
+      onPick(btn.dataset.until);
+    })
+  );
+}
+
+// "Back tomorrow" / "Back Fri, Oct 9" for a task postponed to a later day.
+function postponedText(t) {
+  if (!t.postponedUntil) return 'Postponed';
+  const label = dayLabel(localDateString(t.postponedUntil));
+  return label === 'Tomorrow' ? 'Back tomorrow' : `Back ${label}`;
+}
+
+// One task as a row: done check, title (opens the editor), schedule and
+// state tags, time spent and the timer button. With `postpone`, a task
+// that's due today also gets a postpone menu (others keep the column
+// empty, so rows line up). Used by Today and the Tasks page.
+function buildTaskRow(t, { label = '', postpone = false } = {}) {
+  const checked = isChecked(t);
+  const running = !!t.timerStartedAt;
+  const open = t.status === 'pending';
+  const title = escapeHtml(t.title);
+  const badges = [
+    label ? `<span class="tag tag-next">${escapeHtml(label)}</span>` : '',
+    missedTagHtml(t),
+    t.postponed && !running ? `<span class="tag tag-muted">${escapeHtml(postponedText(t))}</span>` : '',
+    t.status === 'skipped' ? '<span class="tag tag-muted">Skipped</span>' : '',
+    t.repeat !== 'once' && t.doneToday ? '<span class="tag tag-done">Done today</span>' : '',
+    t.kind === 'weekly' && t.repeat === 'weekly' && t.doneThisWeek && !t.doneToday ? '<span class="tag tag-done">Done this week</span>' : '',
+  ].join('');
+  const canPostpone = postpone && open && !checked && t.dueToday && !t.postponed;
+
+  const row = document.createElement('div');
+  row.className = `task-card${running ? ' is-running' : ''}${checked ? ' is-done' : ''}`;
+  row.innerHTML = `
+    <button type="button" class="task-check${checked ? ' done' : ''}" role="checkbox" aria-checked="${checked}" aria-label="Done: ${title}" ${checked ? 'data-icon="check"' : ''}></button>
+    <div class="task-card-body">
+      <div class="task-card-title${checked ? ' done-text' : ''}" role="button" tabindex="0" aria-label="Edit task: ${title}">${title}</div>
+      <div class="task-card-meta">
+        <span class="tag tag-kind-${t.kind}">${KIND_LABELS[t.kind]}</span>
+        <span>${escapeHtml(scheduleText(t))}</span>
+        ${badges}
+      </div>
+    </div>
+    <span class="task-card-time" title="Total time on this task" ${liveAttrs(running && t.timerStartedAt, t.totalSeconds, 'spent')}>${t.totalSeconds || running ? fmtSpent(t.totalSeconds + t.runningSeconds) : ''}</span>
+    ${open
+      ? `<button type="button" class="timer-btn${running ? ' running' : ''}" data-icon="${running ? 'stop' : 'play'}" aria-label="${running ? 'Stop' : 'Start'} timer: ${title}"></button>`
+      : '<span class="timer-btn-spacer"></span>'}
+    ${canPostpone
+      ? `<div class="timeline-actions">
+          <button type="button" class="more-btn row-postpone" data-icon="forward" title="Postpone" aria-label="Postpone: ${title}" aria-haspopup="true" aria-expanded="false"></button>
+          <div class="more-menu"><button type="button" data-until="later">Later today</button><button type="button" data-until="tomorrow">Tomorrow</button></div>
+        </div>`
+      : postpone ? '<span class="row-menu-spacer"></span>' : ''}
+  `;
+  row.addEventListener('click', (e) => {
+    if (e.target.closest('.task-check, .timer-btn, .timeline-actions')) return;
+    openTaskModal(t);
+  });
+  row.querySelector('.task-check').addEventListener('click', (e) =>
+    withBusy(e.currentTarget, () => taskAction(t._id, checked ? 'reopen' : 'complete'))
+  );
+  const timerBtn = row.querySelector('.timer-btn');
+  if (timerBtn) timerBtn.addEventListener('click', (e) => withBusy(e.currentTarget, () => taskAction(t._id, running ? 'stop' : 'start')));
+  const menuBtn = row.querySelector('.row-postpone');
+  if (menuBtn) wireMenu(menuBtn, menuBtn.nextElementSibling, (until) => withBusy(menuBtn, () => taskAction(t._id, 'postpone', { until })));
+  renderIcons(row);
+  return row;
+}
+
 // ================================================================
-// TODAY
+// TODAY -- what to do now, what's next, what's done
 // ================================================================
+// One request (GET /tasks/today) feeds the page. The first task in today's
+// line is "Now"; the rest are "Up next" (daily) and "Free time" (weekly),
+// then what's postponed and what's already done today.
+
+let todayLoadSeq = 0; // the newest request wins: a slow reply can't overwrite a newer one
+let todaySignature = ''; // unchanged data isn't re-rendered, so open menus and focus survive the poll
+const todaySections = { freeTime: null, done: false }; // folded or open; null = decide automatically
+const LONG_RUN_SECONDS = 8 * 60 * 60;
 
 function renderTodayHeader() {
-  const now = new Date();
-  const hour = now.getHours();
-  document.getElementById('todayGreeting').textContent =
-    hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  document.getElementById('todayDate').textContent = now.toLocaleDateString('en-US', {
+  document.getElementById('todayDate').textContent = new Date(serverNow()).toLocaleDateString('en-US', {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
+    ...(appTimezone ? { timeZone: appTimezone } : {}),
   });
+}
+
+function setTodayStatus(text) {
+  const el = document.getElementById('todayStatus');
+  el.textContent = text;
+  el.classList.toggle('hidden', !text);
+}
+
+// What the page shows, minus the clocks that tick by themselves.
+function signatureOf(data) {
+  const volatile = new Set(['serverTime', 'runningSeconds', 'trackedSecondsToday']);
+  const longRun = !!(data.running && data.running.runningSeconds >= LONG_RUN_SECONDS);
+  return JSON.stringify(data, (key, value) => (volatile.has(key) ? undefined : value)) + longRun;
 }
 
 async function loadTodayPage() {
-  const [scheduleRes, pendingRes, goalsRes] = await Promise.all([
-    fetch(`${API}/schedule/today`),
-    fetch(`${API}/tasks/pending`),
-    fetch(`${API}/goals?status=active`),
-  ]);
-  // Today spans every workspace; only the task-modal goal cache is narrowed.
-  const schedule = await scheduleRes.json();
-  const pendingTasks = await pendingRes.json();
-  const goals = await goalsRes.json();
-  cachedGoals = goals.filter((g) => workspaceOf(g) === currentWorkspace);
-
-  renderTodayStats(schedule, pendingTasks, goals);
-  renderScheduleTimeline(schedule);
-  renderUnscheduled(schedule);
+  const seq = ++todayLoadSeq;
+  let data;
+  try {
+    data = await apiGet(`${API}/tasks/today`);
+  } catch (err) {
+    if (seq !== todayLoadSeq) return;
+    if (todayData) {
+      // Keep what's on screen rather than blanking the page over a blip.
+      setTodayStatus("Couldn't refresh just now — showing what was last loaded.");
+    } else {
+      const card = document.getElementById('focusCard');
+      card.innerHTML = emptyStateHtml({ icon: 'alert', title: "Couldn't load today", message: 'Check your connection (and that the backend is running), then refresh.' });
+      renderIcons(card);
+    }
+    return;
+  }
+  if (seq !== todayLoadSeq) return;
+  setTodayStatus('');
+  todayData = data;
+  if (data.timezone) appTimezone = data.timezone;
+  noteServerTime(data.serverTime);
+  renderTimerPill();
+  const signature = signatureOf(data);
+  if (signature === todaySignature) {
+    refocusFocusCard = false;
+    return;
+  }
+  todaySignature = signature;
+  renderTodayHeader();
+  renderTodayProgress(data);
+  renderFocusCard(data);
+  renderTodayLists(data);
 }
 
-function renderTodayStats(schedule, pendingTasks, goals) {
-  const blocks = schedule.blocks || [];
+// "2 of 5 daily done · 1h 20m tracked · 1 overdue", and a bar for the first part.
+function renderTodayProgress({ stats, running }) {
+  const { dailyDone, dailyTotal } = stats;
+  const bar = document.getElementById('todayProgress');
+  bar.classList.toggle('hidden', !dailyTotal);
+  bar.setAttribute('aria-valuemax', String(dailyTotal));
+  bar.setAttribute('aria-valuenow', String(dailyDone));
+  bar.setAttribute('aria-valuetext', `${dailyDone} of ${dailyTotal} daily tasks done`);
+  document.getElementById('todayProgressFill').style.width = `${dailyTotal ? Math.round((dailyDone / dailyTotal) * 100) : 0}%`;
 
-  document.getElementById('statPlannedCount').textContent = blocks.length;
-  document.getElementById('statPlannedLabel').textContent = `Planned · ${pendingTasks.length} pending total`;
-
-  const plannedMinutes = blocks.reduce((sum, b) => sum + (new Date(b.end) - new Date(b.start)) / 60000, 0);
-  document.getElementById('statScheduledTime').textContent = fmtDuration(plannedMinutes);
-  document.getElementById('statScheduledLabel').textContent =
-    cachedCapacityHours != null ? `Scheduled · ${cachedCapacityHours}h available` : 'Scheduled time';
-
-  const energyCounts = {};
-  blocks.forEach((b) => {
-    const e = b.energyRequired || 'medium';
-    energyCounts[e] = (energyCounts[e] || 0) + 1;
-  });
-  const topEnergy = Object.keys(energyCounts).sort((a, b) => energyCounts[b] - energyCounts[a])[0];
-  document.getElementById('statEnergy').textContent = blocks.length ? capitalize(topEnergy) : '—';
-
-  const weightRank = { High: 3, Medium: 2, Low: 1 };
-  const topWeight = goals.reduce((top, g) => (!top || weightRank[g.weight] > weightRank[top] ? g.weight : top), null);
-  document.getElementById('statPriority').textContent = topWeight || '—';
-  const priorityLabel = document.getElementById('statPriorityLabel');
-  priorityLabel.textContent = topWeight
-    ? goals
-        .filter((g) => g.weight === topWeight)
-        .map((g) => splitGoalTitle(g).title)
-        .join(', ')
-    : 'No active goals';
-  priorityLabel.title = priorityLabel.textContent; // full text when the card truncates it
+  const base = stats.trackedSecondsToday - (running ? running.runningSeconds : 0);
+  const parts = [
+    dailyTotal ? `<strong>${dailyDone} of ${dailyTotal}</strong> daily done` : 'No daily tasks today',
+    `<span ${liveAttrs(running && running.timerStartedAt, base, 'spent')}>${fmtSpent(stats.trackedSecondsToday)}</span> tracked`,
+  ];
+  if (stats.missedTasks) parts.push(`<span class="behind">${stats.missedTasks} overdue</span>`);
+  document.getElementById('todayProgressText').innerHTML = parts.join(' · ');
 }
 
-function tagForImpact(impact) {
-  if (!impact) return null;
-  if (impact >= 4) return { cls: 'tag-impact-high', label: 'High impact' };
-  if (impact === 3) return { cls: 'tag-impact-medium', label: 'Medium impact' };
-  return { cls: 'tag-impact-low', label: 'Low impact' };
-}
-function tagForEnergy(energy) {
-  const e = energy || 'medium';
-  return { cls: `tag-energy-${e}`, label: `${capitalize(e)} energy` };
-}
-
-function scheduleEmptyStateHtml(schedule) {
-  if (!schedule.generatedAt) {
+function focusEmptyHtml(stats) {
+  const add = { actionLabel: 'Add a task', actionId: 'focusEmptyAddBtn' };
+  if (stats.postponed) {
     return emptyStateHtml({
-      icon: 'calendar',
-      title: "Your day isn't planned yet",
-      message: 'Hit "Plan my day" to generate a schedule from your pending tasks.',
-      actionLabel: 'Plan my day',
-      actionId: 'scheduleEmptyPlanBtn',
+      icon: 'forward',
+      title: 'Nothing left right now',
+      message: `${stats.postponed} task${stats.postponed === 1 ? ' is' : 's are'} postponed — they're listed below.`,
+      ...add,
+    });
+  }
+  if (stats.dailyTotal) {
+    return emptyStateHtml({
+      icon: 'checkCircle',
+      title: "You're done for today",
+      message: `All ${stats.dailyTotal} daily task${stats.dailyTotal === 1 ? '' : 's'} done · ${fmtSpent(stats.trackedSecondsToday)} tracked.`,
+      ...add,
     });
   }
   return emptyStateHtml({
-    icon: 'calendar',
-    title: 'Nothing fit today',
-    message: "Every pending task is too big for today's hours — see below.",
+    icon: 'check',
+    title: 'Nothing on today',
+    message: 'Add a daily task for today, or a weekly one for your free time.',
+    ...add,
   });
 }
 
-function closeAllMenus() {
-  document.querySelectorAll('.more-menu.open').forEach((m) => m.classList.remove('open'));
+// Set when a Now-card button is used, so the rebuilt card gets focus back.
+let refocusFocusCard = false;
+
+// "Now": the first task in today's line, with its timer and what to do next.
+function renderFocusCard(data) {
+  const card = document.getElementById('focusCard');
+  const task = data.queue[0];
+  const restoreFocus = refocusFocusCard;
+  refocusFocusCard = false;
+  card.classList.toggle('is-running', !!(task && task.timerStartedAt));
+  if (!task) {
+    card.innerHTML = focusEmptyHtml(data.stats);
+    renderIcons(card);
+    const addBtn = document.getElementById('focusEmptyAddBtn');
+    addBtn.addEventListener('click', () => document.getElementById('quickAddInput').focus());
+    if (restoreFocus) addBtn.focus({ preventScroll: true });
+    return;
+  }
+
+  const running = !!task.timerStartedAt;
+  const rest = data.queue.slice(1);
+  const restDaily = rest.filter((t) => t.kind === 'daily').length;
+  const restWeekly = rest.filter((t) => t.kind === 'weekly').length;
+  const countParts = [];
+  if (task.kind === 'daily' || restDaily) countParts.push(restDaily ? `${restDaily} more daily` : 'Last daily task');
+  if (restWeekly) countParts.push(`${restWeekly} free-time`);
+  const eyebrow = running ? 'Working on' : task.kind === 'weekly' ? 'Free time' : 'Now';
+  const todaySecs = task.todaySeconds || 0; // finished sessions today
+  const title = escapeHtml(task.title);
+  const longRun = running && task.runningSeconds >= LONG_RUN_SECONDS;
+
+  card.innerHTML = `
+    <div class="focus-top">
+      <span class="focus-eyebrow">${running ? '<span class="focus-live-dot" aria-hidden="true"></span>' : ''}${eyebrow}</span>
+      <span class="focus-count">${countParts.join(' · ')}</span>
+    </div>
+    <h2 class="focus-title">${title}</h2>
+    <div class="focus-tags">
+      <span class="tag tag-kind-${task.kind}">${KIND_LABELS[task.kind]}</span>
+      <span class="tag tag-muted">${escapeHtml(scheduleText(task))}</span>
+      ${missedTagHtml(task)}
+    </div>
+    ${task.notes ? `<p class="focus-notes">${escapeHtml(task.notes)}</p>` : ''}
+    <div class="focus-timer${running ? ' running' : ''}" role="timer" aria-label="Current session" ${liveAttrs(running && task.timerStartedAt)}>${fmtClock(task.runningSeconds)}</div>
+    <div class="focus-timer-meta">
+      Today on this <strong ${liveAttrs(running && task.timerStartedAt, todaySecs, 'spent')}>${fmtSpent(todaySecs + task.runningSeconds)}</strong>
+      · Total <strong ${liveAttrs(running && task.timerStartedAt, task.totalSeconds, 'spent')}>${fmtSpent(task.totalSeconds + task.runningSeconds)}</strong>
+    </div>
+    ${longRun ? '<p class="focus-warning" role="note">This timer has been running for over 8 hours. If you forgot to stop it, stop it now and correct the time in Records.</p>' : ''}
+    <div class="focus-actions">
+      ${running
+        ? `<button type="button" class="btn btn-secondary btn-lg" data-focus="stop" data-icon="stop"><span class="btn-label">Stop</span></button>
+           <button type="button" class="btn btn-primary btn-lg" data-focus="complete" data-icon="check"><span class="btn-label">Complete</span></button>`
+        : `<button type="button" class="btn btn-primary btn-lg focus-start" data-focus="start" data-icon="play"><span class="btn-label">Start</span></button>
+           <button type="button" class="btn btn-secondary btn-lg" data-focus="complete" data-icon="check"><span class="btn-label">Complete</span></button>`}
+      <div class="focus-postpone">
+        <button type="button" class="btn btn-ghost btn-lg" data-focus="postpone" data-icon="forward" aria-haspopup="true" aria-expanded="false"><span class="btn-label">Postpone</span></button>
+        <div class="more-menu focus-menu">
+          <button type="button" data-until="later">Later today</button>
+          <button type="button" data-until="tomorrow">Tomorrow</button>
+        </div>
+      </div>
+    </div>
+    <button type="button" class="focus-edit" data-focus="edit" aria-label="Edit task: ${title}">Edit task</button>
+  `;
+  renderIcons(card);
+  if (restoreFocus) card.querySelector('.focus-actions .btn').focus({ preventScroll: true });
+
+  // While one action runs, the card's other actions wait: Stop and Complete
+  // (or Start and Postpone) can't race each other.
+  const actionButtons = [...card.querySelectorAll('[data-focus="start"], [data-focus="stop"], [data-focus="complete"], [data-focus="postpone"]')];
+  const act = (action, body) => {
+    refocusFocusCard = true;
+    actionButtons.forEach((b) => { b.disabled = true; });
+    return taskAction(task._id, action, body).finally(() => actionButtons.forEach((b) => { b.disabled = false; }));
+  };
+  const start = card.querySelector('[data-focus="start"]');
+  if (start) start.addEventListener('click', () => act('start'));
+  const stop = card.querySelector('[data-focus="stop"]');
+  if (stop) stop.addEventListener('click', () => act('stop'));
+  card.querySelector('[data-focus="complete"]').addEventListener('click', () => act('complete'));
+  card.querySelector('[data-focus="edit"]').addEventListener('click', () => openTaskModal(task));
+  wireMenu(card.querySelector('[data-focus="postpone"]'), card.querySelector('.focus-menu'), (until) => act('postpone', { until }));
 }
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('.timeline-actions')) closeAllMenus();
+
+// Everything after "Now". Free time is folded while daily tasks are still
+// waiting (it's optional), and "Done today" starts folded.
+function renderTodayLists(data) {
+  const container = document.getElementById('todayLists');
+  container.innerHTML = '';
+  const rest = data.queue.slice(1);
+  const upNext = rest.filter((t) => t.kind === 'daily');
+  const freeTime = rest.filter((t) => t.kind === 'weekly');
+  const dailyLeft = data.queue.some((t) => t.kind === 'daily');
+  const freeTimeOpen = todaySections.freeTime === null ? !dailyLeft : todaySections.freeTime;
+
+  if (upNext.length) container.appendChild(taskSection({ title: 'Up next', tasks: upNext, label: 'Next' }));
+  if (freeTime.length) {
+    container.appendChild(taskSection({ key: 'freeTime', title: 'Free time', tasks: freeTime, open: freeTimeOpen, label: upNext.length ? '' : 'Next' }));
+  }
+  if (data.postponed.length) container.appendChild(taskSection({ title: 'Postponed', tasks: data.postponed }));
+  if (data.done.length) container.appendChild(taskSection({ key: 'done', title: 'Done today', tasks: data.done, open: todaySections.done }));
+}
+
+// A titled list of task rows; with a `key` it folds, showing its count.
+function taskSection({ key = '', title, tasks, open = true, label = '' }) {
+  const section = document.createElement('section');
+  section.className = 'today-section';
+  const headingId = `todaySection-${title.replace(/\W+/g, '')}`;
+  section.setAttribute('aria-labelledby', headingId);
+  const count = `<span class="today-section-count">${tasks.length}</span>`;
+  if (key) {
+    section.innerHTML = `<h2 class="today-section-head"><button type="button" class="today-section-toggle" id="${headingId}" aria-expanded="${open}"><span class="disclosure-chevron" aria-hidden="true"></span>${escapeHtml(title)} ${count}</button></h2>`;
+    section.querySelector('button').addEventListener('click', () => {
+      todaySections[key] = !open;
+      renderTodayLists(todayData);
+      document.getElementById(headingId).focus({ preventScroll: true });
+    });
+  } else {
+    section.innerHTML = `<h2 class="today-section-head" id="${headingId}">${escapeHtml(title)} ${count}</h2>`;
+  }
+  if (open) {
+    const list = document.createElement('div');
+    list.className = 'task-list';
+    tasks.forEach((t, i) => list.appendChild(buildTaskRow(t, { label: i === 0 ? label : '', postpone: true })));
+    section.appendChild(list);
+  }
+  return section;
+}
+
+// ---------- Quick add ----------
+// A title and Enter. Daily = due today (one day); Weekly = free time, until
+// done. Repeats, other days and notes are under "More options".
+
+const quickAddInput = document.getElementById('quickAddInput');
+let quickKind = 'daily';
+const QUICK_PLACEHOLDERS = { daily: 'Add a task for today…', weekly: 'Add a free-time task…' };
+
+function setQuickKind(kind) {
+  quickKind = kind;
+  document.querySelectorAll('#quickAddKind .filter-tab').forEach((b) => b.classList.toggle('active', b.dataset.kind === kind));
+  quickAddInput.placeholder = QUICK_PLACEHOLDERS[kind];
+}
+document.querySelectorAll('#quickAddKind .filter-tab').forEach((btn) => btn.addEventListener('click', () => setQuickKind(btn.dataset.kind)));
+
+document.getElementById('quickAddForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  withBusy(document.getElementById('quickAddSubmit'), async () => {
+    const title = quickAddInput.value.trim();
+    if (!title) {
+      setFieldError(quickAddInput, 'Type what you need to do first.');
+      return;
+    }
+    try {
+      const task = await apiSend(`${API}/tasks`, 'POST', { title, kind: quickKind, repeat: 'once' });
+      quickAddInput.value = '';
+      showToast(task.kind === 'weekly' ? `Added “${task.title}” to free time.` : `Added “${task.title}” to today.`);
+      await refreshAllTaskViews();
+    } catch (err) {
+      showToast(err.serverError || "Couldn't add that task — try again.", 'danger');
+    }
+    quickAddInput.focus({ preventScroll: true });
+  });
 });
 
-function renderScheduleTimeline(schedule) {
-  const container = document.getElementById('scheduleTimeline');
-  const blocks = schedule.blocks || [];
-  const badge = document.getElementById('scheduleAvailableBadge');
-
-  const totalCapacityMin = (schedule.availableWindows || []).reduce(
-    (sum, w) => sum + (new Date(w.end) - new Date(w.start)) / 60000,
-    0
-  );
-  badge.textContent = totalCapacityMin ? `${fmtDuration(totalCapacityMin)} available` : 'not planned';
-
-  container.innerHTML = '';
-  if (!blocks.length) {
-    container.innerHTML = scheduleEmptyStateHtml(schedule);
-    renderIcons(container);
-    const btn = document.getElementById('scheduleEmptyPlanBtn');
-    if (btn) btn.addEventListener('click', runPlanDay);
-    return;
-  }
-
-  blocks.forEach((b, i) => {
-    const durationMin = Math.round((new Date(b.end) - new Date(b.start)) / 60000);
-    const impactTag = tagForImpact(b.impact);
-    const energyTag = tagForEnergy(b.energyRequired);
-    const item = document.createElement('div');
-    item.className = 'timeline-item';
-    item.innerHTML = `
-      <div class="timeline-rail">
-        <div class="timeline-dot${b.reason === 'fixed commitment' ? ' fixed' : ''}"></div>
-        <div class="timeline-line"></div>
-      </div>
-      <div class="timeline-content">
-        <div>
-          <div class="timeline-time">${fmtBlockTime(b.start)} – ${fmtBlockTime(b.end)} · ${durationMin} min</div>
-          <div class="timeline-title">${escapeHtml(b.title || '(untitled)')}</div>
-          <div class="timeline-tags">
-            ${workspaceTagHtml(b)}
-            ${impactTag ? `<span class="tag ${impactTag.cls}">${impactTag.label}</span>` : ''}
-            <span class="tag ${energyTag.cls}">${energyTag.label}</span>
-          </div>
-          ${b.reason ? `<div class="timeline-reason">Reason: ${escapeHtml(b.reason)}</div>` : ''}
-        </div>
-        <div class="timeline-actions">
-          <button class="more-btn" data-icon="more" data-idx="${i}" aria-haspopup="true" aria-expanded="false" aria-label="More actions for ${escapeHtml(b.title || 'this task')}"></button>
-          <div class="more-menu" id="blockMenu-${i}">
-            <button data-action="edit" data-id="${b.taskId}">Edit</button>
-            <button data-action="complete" data-id="${b.taskId}">Mark complete</button>
-            <button class="danger" data-action="delete" data-id="${b.taskId}" data-title="${escapeHtml(b.title || '')}">Delete</button>
-          </div>
-        </div>
-      </div>
-    `;
-    container.appendChild(item);
-  });
-
-  renderIcons(container);
-
-  container.querySelectorAll('.more-btn').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const menu = document.getElementById(`blockMenu-${btn.dataset.idx}`);
-      const wasOpen = menu.classList.contains('open');
-      closeAllMenus();
-      if (!wasOpen) menu.classList.add('open');
-    });
-  });
-
-  container.querySelectorAll('[data-action="edit"]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      closeAllMenus();
-      openTaskModalById(btn.dataset.id);
-    });
-  });
-  container.querySelectorAll('[data-action="complete"]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      closeAllMenus();
-      await fetch(`${API}/tasks/${btn.dataset.id}/status`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ status: 'done' }) });
-      showToast('Task marked complete.');
-      refreshAllTaskViews();
-    });
-  });
-  container.querySelectorAll('[data-action="delete"]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      closeAllMenus();
-      const ok = await confirmDialog('Delete task?', `"${btn.dataset.title}" will be permanently deleted. This cannot be undone.`);
-      if (!ok) return;
-      await fetch(`${API}/tasks/${btn.dataset.id}`, { method: 'DELETE' });
-      showToast('Task deleted.');
-      refreshAllTaskViews();
-    });
-  });
-}
-
-function renderUnscheduled(schedule) {
-  const container = document.getElementById('unscheduledContainer');
-  const badge = document.getElementById('unscheduledCountBadge');
-  const items = schedule.unscheduled || [];
-  badge.textContent = `${items.length} task${items.length === 1 ? '' : 's'}`;
-
-  container.innerHTML = '';
-  if (!items.length) {
-    container.innerHTML = `<p class="all-fit-message"><span class="icon-inline" data-icon="checkCircle" style="color:var(--success-text)"></span>Everything fits in today's plan.</p>`;
-    renderIcons(container);
-    return;
-  }
-  const ul = document.createElement('ul');
-  ul.className = 'unscheduled-list';
-  items.forEach((u) => {
-    const li = document.createElement('li');
-    li.className = 'unscheduled-item';
-    li.innerHTML = `<span class="u-title">${escapeHtml(u.title || '(untitled)')} ${workspaceTagHtml(u)}</span><span class="u-reason">${escapeHtml(u.reason || '')}</span>`;
-    ul.appendChild(li);
-  });
-  container.appendChild(ul);
-}
-
-// Shared by every "Plan my day" button (Today, GTS Dashboard, empty states);
-// the clicked one shows the busy state.
-async function runPlanDay(e) {
-  const btn = e && e.currentTarget instanceof HTMLButtonElement ? e.currentTarget : document.getElementById('planDayBtn');
-  const label = btn.querySelector('.btn-label');
-  const prevText = label.textContent;
-  btn.disabled = true;
-  label.textContent = 'Planning…';
-  try {
-    await fetch(`${API}/schedule/today/recalculate`, { method: 'POST' });
-    await Promise.all([loadTodayPage(), currentWorkspace === 'gts' ? loadGtsDashboard() : null]);
-    showToast('Today has been planned.');
-  } catch (err) {
-    showToast('Could not plan your day — try again.', 'danger');
-  } finally {
-    btn.disabled = false;
-    label.textContent = prevText;
-  }
-}
-document.getElementById('planDayBtn').addEventListener('click', runPlanDay);
-document.getElementById('heroNewTaskBtn').addEventListener('click', () => openTaskModal());
+// The full form, starting from whatever was typed here.
+document.getElementById('quickAddMoreBtn').addEventListener('click', () =>
+  openTaskModal(null, { title: quickAddInput.value.trim(), kind: quickKind })
+);
 
 // ================================================================
 // TASK MODAL (create + edit, shared by every page)
 // ================================================================
 
-let editingTaskId = null;
-let editingTask = null; // as it was when the modal opened, for change detection
-let selectedWeekdays = new Set();
-let recurToggleOn = false;
+let editingTask = null;
+let tmKind = 'daily';
+let tmWeekdays = new Set();
+let tmWeeklyRepeat = false;
+let tmFromQuickAdd = false; // opened from Today's quick add: saving clears what was typed there
 
-// The goal list always matches the workspace picked in the modal, which can
-// differ from the current one (editing a Today block from the other
-// workspace, or moving a task across).
-async function fillTaskGoalSelect(ws, currentValue) {
-  const select = document.getElementById('tmGoal');
-  let goals = cachedGoals;
-  if (ws !== currentWorkspace) {
-    populateTaskGoalSelect(select, [], '');
-    try {
-      goals = await apiGet(`${API}/goals?status=active&workspace=${ws}`);
-    } catch (err) {
-      goals = [];
-    }
-    if (document.getElementById('tmWorkspace').value !== ws) return; // switched again meanwhile
+const KIND_HINTS = {
+  daily: "Has to be done on its day. A missed day carries over until it's done.",
+  weekly: "Free-time work — done whenever there's room.",
+};
+
+// Schedule and notes are folded away: a plain task is a title and a type.
+// The button shows what's chosen ("Today", "Mon, Wed · notes") either way.
+function setTaskMoreOpen(open) {
+  document.getElementById('tmMoreFields').classList.toggle('hidden', !open);
+  document.getElementById('tmMoreBtn').setAttribute('aria-expanded', String(open));
+}
+document.getElementById('tmMoreBtn').addEventListener('click', (e) =>
+  setTaskMoreOpen(e.currentTarget.getAttribute('aria-expanded') !== 'true')
+);
+
+function updateScheduleSummary() {
+  let text;
+  if (tmKind === 'daily') {
+    const repeat = document.getElementById('tmRepeat').value;
+    if (repeat === 'once') text = dayLabel(document.getElementById('tmDate').value || localDateString());
+    else if (repeat === 'everyday') text = 'Every day';
+    else text = tmWeekdays.size ? scheduleText({ kind: 'daily', repeat: 'weekdays', days: [...tmWeekdays] }) : 'Pick days';
+  } else {
+    text = tmWeeklyRepeat ? 'Every week' : 'Until done';
   }
-  populateTaskGoalSelect(select, goals, currentValue);
+  if (document.getElementById('tmNotes').value.trim()) text += ' · notes';
+  document.getElementById('tmScheduleSummary').textContent = text;
 }
-// "Type of work" only means something for business tasks.
-function updateTaskCategoryVisibility() {
-  document.getElementById('tmCategoryField').classList.toggle('hidden', document.getElementById('tmWorkspace').value !== 'gts');
-}
-document.getElementById('tmWorkspace').addEventListener('change', (e) => {
-  fillTaskGoalSelect(e.target.value, '');
-  updateTaskCategoryVisibility();
-});
+document.getElementById('tmDate').addEventListener('change', updateScheduleSummary);
+document.getElementById('tmNotes').addEventListener('input', updateScheduleSummary);
 
-function setRecurToggle(on) {
-  recurToggleOn = on;
-  document.getElementById('tmRecurToggle').classList.toggle('on', on);
-  document.getElementById('tmRecurOptions').classList.toggle('hidden', !on);
+function updateTaskScheduleFields() {
+  const daily = tmKind === 'daily';
+  const repeat = document.getElementById('tmRepeat').value;
+  document.getElementById('tmRepeatField').classList.toggle('hidden', !daily);
+  document.getElementById('tmDateField').classList.toggle('hidden', !(daily && repeat === 'once'));
+  document.getElementById('tmWeekdayField').classList.toggle('hidden', !(daily && repeat === 'weekdays'));
+  document.getElementById('tmWeeklyRepeatField').classList.toggle('hidden', daily);
+  updateScheduleSummary();
 }
-document.getElementById('tmRecurToggle').addEventListener('click', () => setRecurToggle(!recurToggleOn));
 
-function updateWeekdayVisibility() {
-  const weekly = document.getElementById('tmRecurFrequency').value === 'weekly';
-  document.getElementById('tmWeekdayPicker').classList.toggle('hidden', !weekly);
+function setTaskKind(kind) {
+  tmKind = kind;
+  document.querySelectorAll('#tmKindTabs .filter-tab').forEach((b) => b.classList.toggle('active', b.dataset.kind === kind));
+  document.getElementById('tmKindHint').textContent = KIND_HINTS[kind];
+  updateTaskScheduleFields();
 }
-document.getElementById('tmRecurFrequency').addEventListener('change', updateWeekdayVisibility);
+document.querySelectorAll('#tmKindTabs .filter-tab').forEach((btn) => btn.addEventListener('click', () => setTaskKind(btn.dataset.kind)));
+document.getElementById('tmRepeat').addEventListener('change', updateTaskScheduleFields);
 
 function renderWeekdayChips() {
-  document.querySelectorAll('#tmWeekdayPicker .weekday-chip').forEach((chip) => {
-    chip.classList.toggle('active', selectedWeekdays.has(chip.dataset.day));
-  });
+  document.querySelectorAll('#tmWeekdayPicker .weekday-chip').forEach((chip) => chip.classList.toggle('active', tmWeekdays.has(chip.dataset.day)));
 }
 document.querySelectorAll('#tmWeekdayPicker .weekday-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
-    if (selectedWeekdays.has(chip.dataset.day)) selectedWeekdays.delete(chip.dataset.day);
-    else selectedWeekdays.add(chip.dataset.day);
+    if (tmWeekdays.has(chip.dataset.day)) tmWeekdays.delete(chip.dataset.day);
+    else tmWeekdays.add(chip.dataset.day);
     renderWeekdayChips();
+    clearFieldError(chip);
+    updateScheduleSummary();
   });
 });
 
-function openTaskModal(task) {
-  editingTaskId = task ? task._id : null;
+function setWeeklyRepeat(on) {
+  tmWeeklyRepeat = on;
+  document.getElementById('tmWeeklyToggle').classList.toggle('on', on);
+  updateScheduleSummary();
+}
+document.getElementById('tmWeeklyToggle').addEventListener('click', () => setWeeklyRepeat(!tmWeeklyRepeat));
+
+// `prefill` ({ title, kind }) comes from Today's quick add ("More options").
+function openTaskModal(task, prefill = null) {
   editingTask = task || null;
+  tmFromQuickAdd = !task && !!prefill;
+  const today = localDateString();
   document.getElementById('taskModalTitle').textContent = task ? 'Edit task' : 'New task';
   document.getElementById('tmSaveBtn').textContent = task ? 'Save changes' : 'Create task';
   document.getElementById('tmDeleteBtn').style.display = task ? 'inline-flex' : 'none';
+  document.getElementById('tmTitle').value = task ? task.title : (prefill && prefill.title) || '';
+  document.getElementById('tmNotes').value = task ? task.notes || '' : '';
 
-  const ws = task ? workspaceOf(task) : currentWorkspace;
-  document.getElementById('tmWorkspace').value = ws;
-  fillTaskGoalSelect(ws, task ? task.goalId : '');
-  document.getElementById('tmCategory').value = (task && task.category) || 'general';
-  updateTaskCategoryVisibility();
-  document.getElementById('tmTitle').value = task ? task.title || '' : '';
-  document.getElementById('tmImpact').value = task && task.impact ? String(task.impact) : '';
-  document.getElementById('tmEffort').value = task && task.effortMinutes ? task.effortMinutes : '';
-  document.getElementById('tmDeadline').value = task && task.deadline ? task.deadline.slice(0, 10) : '';
-  document.getElementById('tmEnergy').value = task && task.energyRequired ? task.energyRequired : '';
-  document.getElementById('tmStatus').value = task ? task.status || 'pending' : 'pending';
+  setTaskKind(task ? task.kind : (prefill && prefill.kind) || 'daily');
+  document.getElementById('tmRepeat').value = task && task.kind === 'daily' ? task.repeat : 'once';
+  const date = document.getElementById('tmDate');
+  const oneDay = task && task.kind === 'daily' && task.repeat === 'once';
+  // An overdue one-day task keeps its day selectable; anything new is today or later.
+  date.min = oneDay && task.date < today ? task.date : today;
+  date.value = oneDay ? task.date : today;
+  tmWeekdays = new Set(task && task.repeat === 'weekdays' ? task.days : []);
+  renderWeekdayChips();
+  setWeeklyRepeat(!!(task && task.kind === 'weekly' && task.repeat === 'weekly'));
+  updateTaskScheduleFields();
+  // Open when it's in use: a repeat, another day, notes -- or when asked for.
+  const custom = !!task && (task.repeat !== 'once' || (task.kind === 'daily' && task.date !== today) || !!task.notes);
+  setTaskMoreOpen(custom || tmFromQuickAdd);
 
-  // Recurrence only makes sense when creating a brand-new task, or editing
-  // the recurring rule itself (a template) -- not a specific day's instance.
-  const canRecur = !task || task.status === 'template';
-  document.getElementById('tmRecurToggle').closest('.field').classList.toggle('hidden', !canRecur);
-  if (canRecur) {
-    const recurring = !!(task && task.recurrence && task.recurrence.enabled);
-    setRecurToggle(recurring);
-    document.getElementById('tmRecurFrequency').value = recurring ? task.recurrence.frequency : 'daily';
-    selectedWeekdays = new Set(recurring && task.recurrence.frequency === 'weekly' ? task.recurrence.days : []);
-    renderWeekdayChips();
-    updateWeekdayVisibility();
-  } else {
-    setRecurToggle(false);
-    document.getElementById('tmRecurOptions').classList.add('hidden');
+  const meta = [];
+  if (task) {
+    meta.push(`Time on this task: ${fmtSpent(task.totalSeconds)}.`);
+    if (task.leadId) meta.push('A follow-up for a lead — finishing it marks the lead contacted.');
+    if (task.contentId) meta.push('Production task for a content item.');
   }
-
+  document.getElementById('tmMeta').innerHTML = meta.map((m) => `<div>${escapeHtml(m)}</div>`).join('');
   document.getElementById('taskModalBackdrop').classList.remove('hidden');
 }
 function closeTaskModal() {
   document.getElementById('taskModalBackdrop').classList.add('hidden');
-  editingTaskId = null;
   editingTask = null;
+  tmFromQuickAdd = false;
 }
 document.getElementById('taskModalClose').addEventListener('click', closeTaskModal);
 document.getElementById('tmCancelBtn').addEventListener('click', closeTaskModal);
+// Enter in the title saves, like the quick add.
+document.getElementById('tmTitle').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    document.getElementById('tmSaveBtn').click();
+  }
+});
 
 document.getElementById('tmSaveBtn').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
   const title = document.getElementById('tmTitle').value.trim();
@@ -882,121 +1176,132 @@ document.getElementById('tmSaveBtn').addEventListener('click', (e) => withBusy(e
     setFieldError(document.getElementById('tmTitle'), 'Give the task a title.');
     return;
   }
-
-  const goalId = document.getElementById('tmGoal').value || null;
-  const impactVal = document.getElementById('tmImpact').value;
-  const effortVal = document.getElementById('tmEffort').value;
-  const deadlineVal = document.getElementById('tmDeadline').value;
-  const energyVal = document.getElementById('tmEnergy').value;
-  const statusVal = document.getElementById('tmStatus').value;
-
-  const workspace = document.getElementById('tmWorkspace').value;
-  const category = workspace === 'gts' ? document.getElementById('tmCategory').value : 'general';
-  const payload = { title, goalId, workspace, category };
-  if (impactVal) payload.impact = Number(impactVal);
-  if (effortVal) payload.effortMinutes = Number(effortVal);
-  payload.deadline = deadlineVal ? new Date(deadlineVal).toISOString() : null;
-  payload.energyRequired = energyVal || null;
+  const payload = { title, notes: document.getElementById('tmNotes').value, kind: tmKind };
+  if (tmKind === 'daily') {
+    payload.repeat = document.getElementById('tmRepeat').value;
+    if (payload.repeat === 'once') payload.date = document.getElementById('tmDate').value || localDateString();
+    if (payload.repeat === 'weekdays') {
+      if (!tmWeekdays.size) {
+        setTaskMoreOpen(true);
+        setFieldError(document.querySelector('#tmWeekdayPicker .weekday-chip'), 'Pick at least one day.');
+        return;
+      }
+      payload.days = [...tmWeekdays];
+    }
+  } else {
+    payload.repeat = tmWeeklyRepeat ? 'weekly' : 'once';
+  }
 
   try {
-    if (editingTaskId) {
-      if (recurToggleOn) {
-        payload.recurrence = { enabled: true, frequency: document.getElementById('tmRecurFrequency').value, days: [...selectedWeekdays] };
-      }
-      await apiSend(`${API}/tasks/${editingTaskId}`, 'PATCH', payload);
-
-      const original = editingTask;
-      if (original && original.status !== statusVal) {
-        await apiSend(`${API}/tasks/${editingTaskId}/status`, 'PATCH', { status: statusVal });
-      }
-      // Moving it out of the current workspace makes it vanish from the list,
-      // so say where it went.
-      const moved = original && workspaceOf(original) !== workspace;
-      showToast(moved ? `Task moved to ${WORKSPACE_LABELS[workspace]}.` : 'Task updated.');
+    if (editingTask) {
+      await apiSend(`${API}/tasks/${editingTask._id}`, 'PATCH', payload);
+      showToast('Task updated.');
     } else {
-      if (recurToggleOn) {
-        payload.recurrence = { enabled: true, frequency: document.getElementById('tmRecurFrequency').value, days: [...selectedWeekdays] };
-      } else {
-        payload.status = statusVal;
-      }
-      await apiSend(`${API}/tasks`, 'POST', payload);
-      showToast(workspace === currentWorkspace ? 'Task created.' : `Task created in ${WORKSPACE_LABELS[workspace]}.`);
+      const task = await apiSend(`${API}/tasks`, 'POST', payload);
+      showToast(task.dueToday ? 'Task added to today.' : `Task added — ${scheduleText(task)}.`);
+      if (tmFromQuickAdd) quickAddInput.value = '';
     }
     closeTaskModal();
     refreshAllTaskViews();
   } catch (err) {
-    showToast('Something went wrong saving that task.', 'danger');
+    if (err.serverError && /day|date/i.test(err.serverError) && payload.repeat === 'once' && tmKind === 'daily') {
+      setTaskMoreOpen(true);
+      setFieldError(document.getElementById('tmDate'), err.serverError);
+    } else {
+      showToast(err.serverError || 'Something went wrong saving that task.', 'danger');
+    }
   }
 }));
 
 document.getElementById('tmDeleteBtn').addEventListener('click', async () => {
-  const title = document.getElementById('tmTitle').value;
-  const ok = await confirmDialog('Delete task?', `"${title}" will be permanently deleted. This cannot be undone.`);
+  if (!editingTask) return;
+  const ok = await confirmDialog('Delete task?', `"${editingTask.title}" will be deleted. Its time records are kept.`);
   if (!ok) return;
-  await fetch(`${API}/tasks/${editingTaskId}`, { method: 'DELETE' });
-  showToast('Task deleted.');
-  closeTaskModal();
-  refreshAllTaskViews();
+  try {
+    await apiSend(`${API}/tasks/${editingTask._id}`, 'DELETE');
+    showToast('Task deleted.');
+    closeTaskModal();
+    refreshAllTaskViews();
+  } catch (err) {
+    showToast("Couldn't delete that task — try again.", 'danger');
+  }
 });
 
 // ================================================================
 // TASKS PAGE
 // ================================================================
 
-let taskFilter = 'all';
+// "open": everything still to do (Today shows only what's due today).
+let taskFilter = 'open';
 let taskSearch = '';
+let tasksLoadSeq = 0; // the newest request wins
 
-async function loadTasksPageData() {
-  const ws = currentWorkspace;
-  const res = await fetch(`${API}/tasks?workspace=${ws}`);
-  const tasks = await res.json();
-  if (ws === currentWorkspace) cachedTasksAll = tasks; // drop a reply that lost a race with a workspace switch
-}
 async function loadTasksPage() {
-  await loadTasksPageData();
+  const seq = ++tasksLoadSeq;
+  let tasks;
+  try {
+    tasks = await apiGet(`${API}/tasks`);
+  } catch (err) {
+    if (seq !== tasksLoadSeq) return;
+    const container = document.getElementById('taskListContainer');
+    container.innerHTML = emptyStateHtml({ icon: 'alert', title: "Couldn't load tasks", message: 'Check your connection (and that the backend is running), then refresh.' });
+    renderIcons(container);
+    return;
+  }
+  if (seq !== tasksLoadSeq) return;
+  cachedTasksAll = tasks;
   renderTaskList();
 }
 
-function isOverdue(t) {
-  if (t.status !== 'pending' || !t.deadline) return false;
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  return new Date(t.deadline) < startOfToday;
+// Open work first -- the running task, then what's on today (the most
+// behind first), daily before free time; then later days and postponed
+// work -- and finished work last.
+function compareTasks(a, b) {
+  const onToday = (t) => Number(!!t.dueToday && !t.postponed);
+  return (
+    Number(isChecked(a)) - Number(isChecked(b)) ||
+    Number(!!b.timerStartedAt) - Number(!!a.timerStartedAt) ||
+    onToday(b) - onToday(a) ||
+    (b.missedDays || 0) - (a.missedDays || 0) ||
+    (a.kind === b.kind ? 0 : a.kind === 'daily' ? -1 : 1) ||
+    (a.repeat === 'once' && b.repeat === 'once' ? String(a.date).localeCompare(String(b.date)) : 0) ||
+    a.title.localeCompare(b.title)
+  );
 }
 
-function dueLabel(t) {
-  if (!t.deadline) return '';
-  if (isOverdue(t)) return 'Overdue';
-  const d = new Date(t.deadline);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const diffDays = Math.round((d - today) / 86400000);
-  if (diffDays === 0) return 'Due today';
-  if (diffDays === 1) return 'Due tomorrow';
-  return `Due ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
-}
-
-function renderTaskList() {
-  const container = document.getElementById('taskListContainer');
-  let list = cachedTasksAll.filter((t) => t.status !== 'template');
-
-  if (taskFilter === 'pending') list = list.filter((t) => t.status === 'pending' && !isOverdue(t));
-  else if (taskFilter === 'done') list = list.filter((t) => t.status === 'done');
-  else if (taskFilter === 'overdue') list = list.filter(isOverdue);
+function filteredTasks() {
+  let list = cachedTasksAll;
+  if (taskFilter === 'open') list = list.filter((t) => t.status === 'pending');
+  else if (taskFilter === 'daily') list = list.filter((t) => t.kind === 'daily' && t.status === 'pending');
+  else if (taskFilter === 'weekly') list = list.filter((t) => t.kind === 'weekly' && t.status === 'pending');
+  else list = list.filter((t) => t.status !== 'pending' || t.doneToday);
 
   if (taskSearch) {
     const q = taskSearch.toLowerCase();
     list = list.filter((t) => t.title.toLowerCase().includes(q));
   }
+  if (taskFilter === 'done') return [...list].sort((a, b) => new Date(b.completedAt || b.updatedAt) - new Date(a.completedAt || a.updatedAt));
+  return [...list].sort(compareTasks);
+}
 
+const TASK_EMPTY = {
+  open: ['No open tasks', 'Add one here, or type it into Today.'],
+  daily: ['No daily tasks', 'Daily tasks repeat every day, on chosen weekdays, or are for one day.'],
+  weekly: ['No weekly tasks', 'Weekly tasks are free-time work — done whenever there’s room.'],
+  done: ['Nothing finished yet', 'Completed tasks show up here.'],
+};
+
+function renderTaskList() {
+  const container = document.getElementById('taskListContainer');
+  const list = filteredTasks();
   container.innerHTML = '';
   if (!list.length) {
-    const hasAny = cachedTasksAll.some((t) => t.status !== 'template');
+    const [title, message] = taskSearch ? ['No tasks match', 'Try a different search.'] : TASK_EMPTY[taskFilter];
     container.innerHTML = emptyStateHtml({
       icon: 'check',
-      title: hasAny ? 'No tasks match' : `No ${WORKSPACE_LABELS[currentWorkspace]} tasks yet`,
-      message: hasAny ? 'Try a different filter or search.' : "Add your first task and I'll help plan your day.",
-      actionLabel: hasAny ? null : 'Create task',
+      title,
+      message,
+      actionLabel: taskSearch || taskFilter === 'done' ? null : 'New task',
       actionId: 'tasksEmptyCreateBtn',
     });
     renderIcons(container);
@@ -1004,40 +1309,7 @@ function renderTaskList() {
     if (btn) btn.addEventListener('click', () => openTaskModal());
     return;
   }
-
-  list.forEach((t) => {
-    const goal = cachedGoals.find((g) => g._id === t.goalId);
-    const card = document.createElement('div');
-    card.className = 'task-card';
-    const metaParts = [goal ? escapeHtml(splitGoalTitle(goal).title) : 'Standalone'];
-    if (TASK_CATEGORY_LABELS[t.category]) metaParts.unshift(TASK_CATEGORY_LABELS[t.category]);
-    if (t.impact) metaParts.push(`Impact ${t.impact}`);
-    if (t.effortMinutes) metaParts.push(`${t.effortMinutes} min`);
-    card.innerHTML = `
-      <button class="task-check${t.status === 'done' ? ' done' : ''}" data-id="${t._id}" role="checkbox" aria-checked="${t.status === 'done'}" aria-label="Completed: ${escapeHtml(t.title)}" ${t.status === 'done' ? 'data-icon="check"' : ''}></button>
-      <div class="task-card-body">
-        <div class="task-card-title${t.status === 'done' ? ' done-text' : ''}" role="button" tabindex="0" aria-label="Edit task: ${escapeHtml(t.title)}">${escapeHtml(t.title)}</div>
-        <div class="task-card-meta">${metaParts.join(' · ')}</div>
-      </div>
-      <span class="task-card-due${isOverdue(t) ? ' overdue' : ''}">${dueLabel(t)}</span>
-    `;
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.task-check')) return;
-      openTaskModal(t);
-    });
-    container.appendChild(card);
-  });
-
-  renderIcons(container);
-  container.querySelectorAll('.task-check').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const task = cachedTasksAll.find((t) => t._id === btn.dataset.id);
-      const newStatus = task.status === 'done' ? 'pending' : 'done';
-      await fetch(`${API}/tasks/${btn.dataset.id}/status`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ status: newStatus }) });
-      refreshAllTaskViews();
-    });
-  });
+  list.forEach((t) => container.appendChild(buildTaskRow(t)));
 }
 
 document.getElementById('tasksNewTaskBtn').addEventListener('click', () => openTaskModal());
@@ -1054,114 +1326,172 @@ document.getElementById('taskSearchInput').addEventListener('input', (e) => {
 });
 
 // ================================================================
-// GOALS PAGE
+// RECORDS PAGE
 // ================================================================
+// Every timer session and every completion, grouped by day.
 
-async function loadGoalsPage() {
-  const ws = currentWorkspace;
-  const [goalsRes, tasksRes] = await Promise.all([
-    fetch(`${API}/goals?status=active&workspace=${ws}`),
-    fetch(`${API}/tasks?workspace=${ws}`),
-  ]);
-  const goals = await goalsRes.json();
-  const allTasks = await tasksRes.json();
-  if (ws !== currentWorkspace) return; // a workspace switch already started a fresher load
-  cachedGoals = goals;
-  renderGoalGrid(cachedGoals, allTasks);
+const OUTCOME_LABELS = { completed: 'Completed', stopped: 'Stopped', postponed: 'Postponed' };
+let recordDays = 1;
+let cachedRecords = [];
+let editingRecord = null;
+
+async function loadRecordsPage() {
+  const to = localDateString();
+  const from = addDays(to, -(recordDays - 1));
+  try {
+    cachedRecords = (await apiGet(`${API}/time-logs?from=${from}&to=${to}`)).logs;
+  } catch (err) {
+    const container = document.getElementById('recordListContainer');
+    container.innerHTML = emptyStateHtml({ icon: 'alert', title: "Couldn't load records", message: 'Check that the backend is running, then refresh.' });
+    renderIcons(container);
+    return;
+  }
+  renderRecords();
 }
 
-function renderGoalGrid(goals, allTasks) {
-  const container = document.getElementById('goalGridContainer');
-  container.innerHTML = '';
+function renderRecords() {
+  const logs = cachedRecords;
+  const total = logs.reduce((sum, l) => sum + l.seconds, 0);
+  document.getElementById('recTotal').textContent = fmtSpent(total);
+  document.getElementById('recTotalLabel').textContent = recordDays === 1 ? 'Time tracked today' : `Time tracked · ${fmtSpent(total / recordDays)} a day`;
+  document.getElementById('recSessions').textContent = logs.filter((l) => l.seconds > 0).length;
+  document.getElementById('recCompleted').textContent = logs.filter((l) => l.outcome === 'completed').length;
+  document.getElementById('recPostponed').textContent = logs.filter((l) => l.outcome === 'postponed').length;
+  renderRecordList(logs);
+  renderRecordsByTask(logs, total);
+}
 
-  if (!goals.length) {
-    container.innerHTML = emptyStateHtml({
-      icon: 'target',
-      title: `No ${WORKSPACE_LABELS[currentWorkspace]} goals yet`,
-      message: 'Create your first goal to start tracking progress.',
-      actionLabel: 'New goal',
-      actionId: 'goalsEmptyCreateBtn',
-    });
+function renderRecordList(logs) {
+  const container = document.getElementById('recordListContainer');
+  container.innerHTML = '';
+  const running = todayData && todayData.running;
+  if (running) {
+    const live = document.createElement('div');
+    live.className = 'record-live';
+    live.innerHTML = `<span class="focus-live-dot" aria-hidden="true"></span><span><strong>${escapeHtml(running.title)}</strong> is running · <span ${liveAttrs(running.timerStartedAt)}>${fmtClock(running.runningSeconds)}</span> — recorded when it stops.</span>`;
+    container.appendChild(live);
+  }
+  if (!logs.length) {
+    container.insertAdjacentHTML('beforeend', emptyStateHtml({
+      icon: 'history',
+      title: 'No records yet',
+      message: recordDays === 1 ? 'Start a task on Today — its time lands here when the timer stops.' : 'Nothing recorded in this range.',
+    }));
     renderIcons(container);
-    document.getElementById('goalsEmptyCreateBtn').addEventListener('click', openGoalModal);
     return;
   }
 
-  goals.forEach((g) => {
-    const goalTasks = allTasks.filter((t) => t.goalId === g._id && t.status !== 'template');
-    const done = goalTasks.filter((t) => t.status === 'done').length;
-    const total = goalTasks.length;
-    const pct = total ? Math.round((done / total) * 100) : 0;
-
-    const { title: goalTitle, description } = splitGoalTitle(g);
-    const card = document.createElement('div');
-    card.className = 'goal-card';
-    card.innerHTML = `
-      <div class="goal-card-top">
-        <div>
-          <div class="goal-card-title">${escapeHtml(goalTitle)}</div>
-          <span class="badge badge-primary">${g.weight} priority</span>
+  const byDay = new Map();
+  logs.forEach((l) => {
+    if (!byDay.has(l.date)) byDay.set(l.date, []);
+    byDay.get(l.date).push(l);
+  });
+  [...byDay.keys()].sort().reverse().forEach((day) => {
+    const dayLogs = byDay.get(day);
+    const head = document.createElement('div');
+    head.className = 'record-day';
+    head.innerHTML = `<span>${escapeHtml(dayLabel(day))}</span><span>${fmtSpent(dayLogs.reduce((s, l) => s + l.seconds, 0))}</span>`;
+    container.appendChild(head);
+    const list = document.createElement('div');
+    list.className = 'tx-list';
+    dayLogs.forEach((l) => {
+      const row = document.createElement('div');
+      row.className = 'tx-row record-row';
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
+      row.setAttribute('aria-label', `Edit record: ${l.title}, ${OUTCOME_LABELS[l.outcome]}, ${fmtSpent(l.seconds)}`);
+      const when = l.seconds >= 60 ? `${fmtBlockTime(l.startedAt)}–${fmtBlockTime(l.endedAt)}` : fmtBlockTime(l.startedAt);
+      row.innerHTML = `
+        <div class="record-time">${when}</div>
+        <div class="tx-body">
+          <div class="tx-title">${escapeHtml(l.title)}</div>
+          <div class="tx-meta">${l.kind ? KIND_LABELS[l.kind] || '' : ''}</div>
         </div>
-        <button class="icon-btn" data-icon="trash" data-id="${g._id}" data-action="delete-goal" aria-label="Delete goal: ${escapeHtml(goalTitle)}" style="width:30px;height:30px;"></button>
-      </div>
-      ${description ? `<div class="goal-card-desc" role="button" tabindex="0" aria-expanded="false" title="Show full description">${escapeHtml(description)}</div>` : ''}
-      <div class="goal-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${escapeHtml(goalTitle)} progress"><div class="goal-progress-fill" style="width:${pct}%"></div></div>
-      <div class="goal-card-stats"><span>${total} task${total === 1 ? '' : 's'}</span><span>${done} completed</span></div>
-    `;
-    container.appendChild(card);
-  });
-
-  renderIcons(container);
-  container.querySelectorAll('.goal-card-desc').forEach((el) =>
-    el.addEventListener('click', () => el.setAttribute('aria-expanded', String(el.classList.toggle('expanded'))))
-  );
-  container.querySelectorAll('[data-action="delete-goal"]').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const ok = await confirmDialog('Delete goal?', "Its tasks will become standalone, not deleted.");
-      if (!ok) return;
-      await fetch(`${API}/goals/${btn.dataset.id}`, { method: 'DELETE' });
-      showToast('Goal deleted.');
-      loadGoalsPage();
-      loadTasksPage();
+        <span class="status-pill outcome-${l.outcome}">${OUTCOME_LABELS[l.outcome]}</span>
+        <div class="record-duration">${l.seconds ? fmtSpent(l.seconds) : '—'}</div>
+      `;
+      row.addEventListener('click', () => openRecordModal(l));
+      list.appendChild(row);
     });
+    container.appendChild(list);
   });
 }
 
-function openGoalModal() {
-  document.getElementById('goalModalTitle').textContent = `New ${WORKSPACE_LABELS[currentWorkspace]} goal`;
-  document.getElementById('goalModalBackdrop').classList.remove('hidden');
+function renderRecordsByTask(logs, total) {
+  const container = document.getElementById('recordByTaskContainer');
+  const byTitle = new Map();
+  logs.forEach((l) => byTitle.set(l.title, (byTitle.get(l.title) || 0) + l.seconds));
+  const rows = [...byTitle].filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]);
+  if (!rows.length) {
+    container.innerHTML = '<p class="all-fit-message">No time tracked in this range.</p>';
+    return;
+  }
+  container.innerHTML = rows
+    .map(([title, seconds]) => {
+      const pct = total ? Math.round((seconds / total) * 100) : 0;
+      return `
+        <div class="category-row">
+          <div class="category-row-top">
+            <span>${escapeHtml(title)}</span>
+            <span class="category-row-amount">${fmtSpent(seconds)} · ${pct}%</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+        </div>`;
+    })
+    .join('');
 }
-function closeGoalModal() {
-  document.getElementById('goalModalBackdrop').classList.add('hidden');
-  document.getElementById('gmTitle').value = '';
-  document.getElementById('gmDescription').value = '';
-  document.getElementById('gmWeight').value = 'Medium';
+
+document.querySelectorAll('#recordRangeTabs .filter-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    recordDays = Number(btn.dataset.days);
+    document.querySelectorAll('#recordRangeTabs .filter-tab').forEach((b) => b.classList.toggle('active', b === btn));
+    loadRecordsPage();
+  });
+});
+
+function openRecordModal(log) {
+  editingRecord = log;
+  document.getElementById('rmSummary').textContent = `${log.title} · ${dayLabel(log.date)} ${fmtBlockTime(log.startedAt)} · ${OUTCOME_LABELS[log.outcome]}`;
+  document.getElementById('rmMinutes').value = Math.round(log.seconds / 60);
+  document.getElementById('recordModalBackdrop').classList.remove('hidden');
 }
-document.getElementById('goalsNewGoalBtn').addEventListener('click', openGoalModal);
-document.getElementById('goalModalClose').addEventListener('click', closeGoalModal);
-document.getElementById('gmCancelBtn').addEventListener('click', closeGoalModal);
-document.getElementById('gmSaveBtn').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
-  const title = document.getElementById('gmTitle').value.trim();
-  if (!title) {
-    setFieldError(document.getElementById('gmTitle'), 'Give the goal a title.');
+function closeRecordModal() {
+  document.getElementById('recordModalBackdrop').classList.add('hidden');
+  editingRecord = null;
+}
+document.getElementById('recordModalClose').addEventListener('click', closeRecordModal);
+document.getElementById('rmCancelBtn').addEventListener('click', closeRecordModal);
+
+document.getElementById('rmSaveBtn').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+  const input = document.getElementById('rmMinutes');
+  const minutes = Number(input.value);
+  if (input.value === '' || !(minutes >= 0 && minutes <= 1440)) {
+    setFieldError(input, 'Enter minutes between 0 and 1440.');
     return;
   }
   try {
-    await apiSend(`${API}/goals`, 'POST', {
-      title,
-      workspace: currentWorkspace,
-      definitionOfDone: document.getElementById('gmDescription').value.trim(),
-      weight: document.getElementById('gmWeight').value,
-    });
-    closeGoalModal();
-    showToast('Goal created.');
-    loadGoalsPage();
-    if (currentWorkspace === 'gts') loadGtsDashboard();
+    await apiSend(`${API}/time-logs/${editingRecord._id}`, 'PATCH', { minutes });
+    showToast('Record updated.');
+    closeRecordModal();
+    refreshAllTaskViews();
   } catch (err) {
-    showToast('Something went wrong creating that goal.', 'danger');
+    showToast(err.serverError || "Couldn't update that record.", 'danger');
   }
 }));
+
+document.getElementById('rmDeleteBtn').addEventListener('click', async () => {
+  if (!editingRecord) return;
+  const ok = await confirmDialog('Delete record?', `This ${fmtSpent(editingRecord.seconds)} session of "${editingRecord.title}" will be removed from your records.`);
+  if (!ok) return;
+  try {
+    await apiSend(`${API}/time-logs/${editingRecord._id}`, 'DELETE');
+    showToast('Record deleted.');
+    closeRecordModal();
+    refreshAllTaskViews();
+  } catch (err) {
+    showToast("Couldn't delete that record.", 'danger');
+  }
+});
 
 // ================================================================
 // INTELLIGENCE FEED
@@ -1201,7 +1531,7 @@ function timeAgo(iso) {
 // the news routes (e.g. not redeployed yet) becomes a clear error instead
 // of a JSON parse crash.
 async function apiGet(url) {
-  const res = await fetch(url);
+  const res = await apiFetch(url);
   if (!res.ok) throw new Error(`GET ${url} failed with ${res.status}`);
   return res.json();
 }
@@ -1212,7 +1542,7 @@ function renderNewsUnavailable(err) {
   document.getElementById('newsDigest').innerHTML = `
     <div class="digest-running warn">
       ${notDeployed
-        ? `The backend at ${escapeHtml(API.replace(/\/api$/, ''))} doesn't have the Intelligence feature yet — redeploy the backend (and run npm install) to enable it.`
+        ? `The backend at ${escapeHtml(new URL(API, window.location.href).origin)} doesn't have the Intelligence feature yet — redeploy the backend (and run npm install) to enable it.`
         : "Couldn't reach the news service — check that the backend is running."}
     </div>`;
   document.getElementById('newsList').innerHTML = '';
@@ -1462,7 +1792,7 @@ document.querySelectorAll('#newsTabs .filter-tab').forEach((btn) => {
 
 document.getElementById('newsRefreshBtn').addEventListener('click', async () => {
   try {
-    const res = await fetch(`${API}/news/refresh`, { method: 'POST' });
+    const res = await apiFetch(`${API}/news/refresh`, { method: 'POST' });
     if (res.status === 409) showToast('An update is already running.');
     else if (res.ok) showToast('Updating your feed — this takes a few minutes.');
     else throw new Error(`POST ${API}/news/refresh failed with ${res.status}`);
@@ -1476,9 +1806,14 @@ document.getElementById('newsRefreshBtn').addEventListener('click', async () => 
 // ---------- Preferences ----------
 
 async function openNewsPrefs() {
-  const [prefsRes, sourcesRes] = await Promise.all([fetch(`${API}/news/preferences`), fetch(`${API}/news/sources`)]);
-  const prefs = await prefsRes.json();
-  const sources = await sourcesRes.json();
+  let prefs;
+  let sources;
+  try {
+    [prefs, sources] = await Promise.all([apiGet(`${API}/news/preferences`), apiGet(`${API}/news/sources`)]);
+  } catch (err) {
+    showToast("Couldn't load feed preferences — try again.", 'danger');
+    return;
+  }
   renderNewsPrefs(prefs, sources);
   document.getElementById('newsPrefsBackdrop').classList.remove('hidden');
 }
@@ -1486,7 +1821,7 @@ async function openNewsPrefs() {
 async function patchNewsPrefs(body) {
   try {
     const prefs = await apiSend(`${API}/news/preferences`, 'PATCH', body);
-    const sources = await (await fetch(`${API}/news/sources`)).json();
+    const sources = await (await apiFetch(`${API}/news/sources`)).json();
     renderNewsPrefs({ ...prefs, taxonomy: currentTaxonomy }, sources);
   } catch (err) {
     showToast('Could not save preferences.', 'danger');
@@ -1544,7 +1879,7 @@ function renderNewsPrefs(prefs, sources) {
     t.addEventListener('click', async () => {
       try {
         await apiSend(`${API}/news/sources/${t.dataset.source}`, 'PATCH', { enabled: t.dataset.enabled !== 'true' });
-        const fresh = await (await fetch(`${API}/news/sources`)).json();
+        const fresh = await (await apiFetch(`${API}/news/sources`)).json();
         renderNewsPrefs(prefs, fresh);
       } catch (err) {
         showToast('Could not update that source.', 'danger');
@@ -1575,10 +1910,23 @@ function fmtShortDate(iso) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
+let notesLoadSeq = 0; // typing a search sends several requests; only the newest is shown
+
 async function loadNotesPage() {
+  const seq = ++notesLoadSeq;
   const url = noteSearch ? `${API}/notes?q=${encodeURIComponent(noteSearch)}` : `${API}/notes`;
-  const res = await fetch(url);
-  cachedNotes = await res.json();
+  let notes;
+  try {
+    notes = await apiGet(url);
+  } catch (err) {
+    if (seq !== notesLoadSeq) return;
+    const container = document.getElementById('noteGridContainer');
+    container.innerHTML = emptyStateHtml({ icon: 'alert', title: "Couldn't load notes", message: 'Check your connection (and that the backend is running), then refresh.' });
+    renderIcons(container);
+    return;
+  }
+  if (seq !== notesLoadSeq) return;
+  cachedNotes = notes;
   renderNoteGrid();
 }
 
@@ -1693,10 +2041,6 @@ document.getElementById('noteSearchInput').addEventListener('input', (e) => {
 // FINANCE PAGE
 // ================================================================
 
-function localDateString() {
-  return new Date().toLocaleDateString('en-CA');
-}
-
 function fmtMoney(amount) {
   const abs = Math.abs(amount).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   return `${amount < 0 ? '−' : ''}Rs ${abs}`;
@@ -1708,13 +2052,26 @@ let cachedTransactions = [];
 let editingTransactionId = null;
 let txType = 'expense';
 
+let financeLoadSeq = 0; // switching months quickly: only the newest month is shown
+
 async function loadFinancePage() {
-  const [txRes, summaryRes] = await Promise.all([
-    fetch(`${API}/finance/transactions?month=${financeMonth}`),
-    fetch(`${API}/finance/summary?month=${financeMonth}`),
-  ]);
-  cachedTransactions = await txRes.json();
-  const summary = await summaryRes.json();
+  const seq = ++financeLoadSeq;
+  let transactions;
+  let summary;
+  try {
+    [transactions, summary] = await Promise.all([
+      apiGet(`${API}/finance/transactions?month=${financeMonth}`),
+      apiGet(`${API}/finance/summary?month=${financeMonth}`),
+    ]);
+  } catch (err) {
+    if (seq !== financeLoadSeq) return;
+    const container = document.getElementById('transactionListContainer');
+    container.innerHTML = emptyStateHtml({ icon: 'alert', title: "Couldn't load money records", message: 'Check your connection (and that the backend is running), then refresh.' });
+    renderIcons(container);
+    return;
+  }
+  if (seq !== financeLoadSeq) return;
+  cachedTransactions = transactions;
   renderFinanceSummary(summary);
   renderTransactionList();
   renderCategoryBreakdown(summary);
@@ -1806,7 +2163,7 @@ function renderCategoryBreakdown(summary) {
             <span>${escapeHtml(capitalize(c.category))}</span>
             <span class="category-row-amount">${fmtMoney(c.total)} · ${pct}%</span>
           </div>
-          <div class="goal-progress-track"><div class="goal-progress-fill" style="width:${pct}%"></div></div>
+          <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
         </div>
       `;
     })
@@ -1889,8 +2246,8 @@ document.getElementById('txDeleteBtn').addEventListener('click', async () => {
 // ================================================================
 // CALENDAR PAGE
 // ================================================================
-// The backend only ever plans "today" -- there's no multi-day scheduling
-// endpoint. Tomorrow/Week honestly say so rather than showing fake data.
+// The daily tasks on each day, from the same rules Today uses. Weekly
+// (free-time) tasks have no day, so they stay on the Tasks page.
 
 let calendarTab = 'today';
 document.querySelectorAll('#calendarTabs .filter-tab').forEach((btn) => {
@@ -1903,48 +2260,43 @@ document.querySelectorAll('#calendarTabs .filter-tab').forEach((btn) => {
 
 async function loadCalendarPage() {
   const container = document.getElementById('calendarContent');
-
-  if (calendarTab !== 'today') {
-    container.innerHTML = emptyStateHtml({
-      icon: 'calendar',
-      title: 'Not available yet',
-      message: 'The planner currently schedules one day at a time -- a multi-day calendar view will come later.',
-    });
+  let days;
+  try {
+    days = await apiGet(`${API}/tasks/agenda?days=${calendarTab === 'week' ? 7 : 2}`);
+  } catch (err) {
+    container.innerHTML = emptyStateHtml({ icon: 'alert', title: "Couldn't load the calendar", message: 'Check that the backend is running, then refresh.' });
     renderIcons(container);
     return;
   }
-
-  const res = await fetch(`${API}/schedule/today`);
-  const schedule = await res.json();
-  const blocks = schedule.blocks || [];
-
-  if (!blocks.length) {
-    container.innerHTML = emptyStateHtml({
-      icon: 'calendar',
-      title: 'Nothing scheduled today',
-      message: schedule.generatedAt ? "Nothing fit in today's hours." : 'Plan your day from the Today page first.',
-    });
-    renderIcons(container);
-    return;
-  }
+  const shown = calendarTab === 'today' ? [days[0]] : calendarTab === 'tomorrow' ? [days[1]] : days;
 
   container.innerHTML = '';
-  blocks.forEach((b) => {
-    const row = document.createElement('div');
-    row.className = 'timeline-item';
-    row.innerHTML = `
-      <div class="timeline-rail"><div class="timeline-dot${b.reason === 'fixed commitment' ? ' fixed' : ''}"></div><div class="timeline-line"></div></div>
-      <div class="timeline-content">
-        <div>
-          <div class="timeline-time">${fmtBlockTime(b.start)} – ${fmtBlockTime(b.end)}</div>
-          <div class="timeline-title">${escapeHtml(b.title || '(untitled)')}</div>
-          ${workspaceTagHtml(b)}
-          ${b.reason === 'fixed commitment' ? '<span class="badge">Fixed commitment</span>' : ''}
-        </div>
-      </div>
+  shown.forEach((day) => {
+    const section = document.createElement('div');
+    section.className = 'agenda-day';
+    const done = day.tasks.filter((t) => t.done).length;
+    const date = new Date(`${day.date}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' });
+    const relative = ['Today', 'Tomorrow'].includes(dayLabel(day.date)) ? `${dayLabel(day.date)} · ` : '';
+    section.innerHTML = `
+      <div class="record-day"><span>${escapeHtml(relative + date)}</span><span>${day.tasks.length ? `${done} of ${day.tasks.length} done` : ''}</span></div>
+      ${day.tasks.length
+        ? day.tasks
+            .map(
+              (t) => `
+          <div class="agenda-row" role="button" tabindex="0" data-id="${escapeHtml(t._id)}" aria-label="Edit task: ${escapeHtml(t.title)}">
+            <span class="agenda-mark${t.done ? ' done' : ''}" ${t.done ? 'data-icon="check"' : ''} aria-hidden="true"></span>
+            <span class="agenda-title${t.done ? ' done-text' : ''}">${escapeHtml(t.title)}</span>
+            ${missedTagHtml(t)}
+            <span class="agenda-repeat">${t.repeat === 'once' ? 'One day' : escapeHtml(scheduleText({ kind: 'daily', ...t }))}</span>
+          </div>`
+            )
+            .join('')
+        : '<p class="agenda-empty">No daily tasks on this day.</p>'}
     `;
-    container.appendChild(row);
+    container.appendChild(section);
   });
+  renderIcons(container);
+  container.querySelectorAll('.agenda-row').forEach((row) => row.addEventListener('click', () => openTaskModalById(row.dataset.id)));
 }
 
 // ================================================================
@@ -1952,32 +2304,25 @@ async function loadCalendarPage() {
 // ================================================================
 
 async function loadSettingsPage() {
-  await loadCapacity();
   await loadSessionsList();
 }
 
-async function loadCapacity() {
-  const res = await fetch(`${API}/capacity/today`);
-  const data = await res.json();
-  cachedCapacityHours = data.hours != null ? data.hours : null;
-  if (data.hours != null) document.getElementById('capacityInput').value = data.hours;
-}
-document.getElementById('setCapacityBtn').addEventListener('click', async () => {
-  const hours = Number(document.getElementById('capacityInput').value);
-  if (!hours && hours !== 0) return;
-  await fetch(`${API}/capacity/today`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ hours }) });
-  cachedCapacityHours = hours;
-  showToast('Capacity saved.');
-});
-
-document.getElementById('eveningReviewBtn').addEventListener('click', async () => {
-  await fetch(`${API}/reviews/evening`, { method: 'POST' });
-  showToast('Evening review sent to Chat.');
-});
-document.getElementById('weeklyReviewBtn').addEventListener('click', async () => {
-  await fetch(`${API}/reviews/weekly`, { method: 'POST' });
-  showToast('Weekly review sent to Chat.');
-});
+document.getElementById('eveningReviewBtn').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+  try {
+    await apiSend(`${API}/reviews/evening`, 'POST');
+    showToast('Evening review sent to Chat.');
+  } catch (err) {
+    showToast("Couldn't run the evening review — try again.", 'danger');
+  }
+}));
+document.getElementById('weeklyReviewBtn').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+  try {
+    await apiSend(`${API}/reviews/weekly`, 'POST');
+    showToast('Weekly review sent to Chat.');
+  } catch (err) {
+    showToast("Couldn't run the weekly review — try again.", 'danger');
+  }
+}));
 
 document.getElementById('newChatBtn').addEventListener('click', () => {
   switchToSession(crypto.randomUUID());
@@ -1986,15 +2331,25 @@ document.getElementById('newChatBtn').addEventListener('click', () => {
 document.getElementById('deleteChatBtn').addEventListener('click', async () => {
   const ok = await confirmDialog('Delete this conversation?', 'This cannot be undone.');
   if (!ok) return;
-  await fetch(`${API}/sessions/${currentSessionId}`, { method: 'DELETE' });
+  try {
+    await apiSend(`${API}/sessions/${currentSessionId}`, 'DELETE');
+  } catch (err) {
+    showToast("Couldn't delete this conversation — try again.", 'danger');
+    return;
+  }
   switchToSession(crypto.randomUUID());
   showToast('Conversation deleted.');
 });
 
 async function loadSessionsList() {
-  const res = await fetch(`${API}/sessions`);
-  const sessions = await res.json();
   const list = document.getElementById('sessionsList');
+  let sessions;
+  try {
+    sessions = await apiGet(`${API}/sessions`);
+  } catch (err) {
+    list.innerHTML = '<p class="settings-row-hint">Couldn’t load past sessions — refresh to try again.</p>';
+    return;
+  }
   list.innerHTML = '';
 
   if (sessions.length === 0) {
@@ -2026,7 +2381,12 @@ async function loadSessionsList() {
       e.stopPropagation();
       const ok = await confirmDialog('Delete this session?', 'This cannot be undone.');
       if (!ok) return;
-      await fetch(`${API}/sessions/${btn.dataset.id}`, { method: 'DELETE' });
+      try {
+        await apiSend(`${API}/sessions/${btn.dataset.id}`, 'DELETE');
+      } catch (err) {
+        showToast("Couldn't delete that session — try again.", 'danger');
+        return;
+      }
       if (btn.dataset.id === currentSessionId) switchToSession(crypto.randomUUID());
       loadSessionsList();
     });
@@ -2041,12 +2401,12 @@ const feedEl = document.getElementById('feed');
 const chatScrollEl = document.getElementById('chatScroll');
 const renderedIds = new Set();
 
-async function fetchFeedSources() {
-  const [messagesRes, notificationsRes] = await Promise.all([
-    fetch(`${API}/messages?sessionId=${currentSessionId}`),
-    fetch(`${API}/notifications?sessionId=${currentSessionId}`),
+async function fetchFeedSources(sessionId) {
+  const [messages, notifications] = await Promise.all([
+    apiGet(`${API}/messages?sessionId=${encodeURIComponent(sessionId)}`),
+    apiGet(`${API}/notifications?sessionId=${encodeURIComponent(sessionId)}`),
   ]);
-  return { messages: await messagesRes.json(), notifications: await notificationsRes.json() };
+  return { messages, notifications };
 }
 
 function buildTimeline(messages, notifications) {
@@ -2154,11 +2514,45 @@ function renderItem(item, animate) {
 
 // forceScroll: used right after you send, so your own message is visible
 // even if you had scrolled up.
+// An empty conversation suggests what to ask. "data-send" asks straight
+// away; "data-fill" starts the message for you to finish.
+const CHAT_EMPTY_HTML = `
+  <div class="empty-feed">
+    <p>Ask Varsha anything, or tell it what you've done.</p>
+    <div class="chat-suggestions">
+      <button type="button" class="chat-suggestion" data-send="What's on today?">What's on today?</button>
+      <button type="button" class="chat-suggestion" data-send="What should I do next?">What should I do next?</button>
+      <button type="button" class="chat-suggestion" data-fill="Add a task: ">Add a task…</button>
+      <button type="button" class="chat-suggestion" data-fill="Note that ">Save a note…</button>
+    </div>
+  </div>`;
+feedEl.addEventListener('click', (e) => {
+  const chip = e.target.closest('.chat-suggestion');
+  if (!chip) return;
+  if (chip.dataset.send) {
+    messageInput.value = chip.dataset.send;
+    document.getElementById('messageForm').requestSubmit();
+  } else {
+    messageInput.value = chip.dataset.fill;
+    autoGrow();
+    messageInput.focus();
+    messageInput.setSelectionRange(messageInput.value.length, messageInput.value.length);
+  }
+});
+
 async function refreshFeed(options = {}) {
-  const { messages, notifications } = await fetchFeedSources();
-  const timeline = buildTimeline(messages, notifications);
+  const sessionId = currentSessionId;
+  let sources;
+  try {
+    sources = await fetchFeedSources(sessionId);
+  } catch (err) {
+    return; // the next poll (or the next message) tries again
+  }
+  // Switched conversations while this was loading: it belongs to the old one.
+  if (sessionId !== currentSessionId) return;
+  const timeline = buildTimeline(sources.messages, sources.notifications);
   if (timeline.length === 0 && feedEl.children.length === 0) {
-    feedEl.innerHTML = '<p class="empty-feed">Ask Varsha anything — try "Done, I contacted 10 teams."</p>';
+    feedEl.innerHTML = CHAT_EMPTY_HTML;
     return;
   }
 
@@ -2198,23 +2592,22 @@ async function sendTextMessage(text) {
   scrollToBottom(true);
   let data;
   try {
-    data = await apiSend(`${API}/messages`, 'POST', { text, sessionId: currentSessionId, workspace: currentWorkspace });
+    data = await apiSend(`${API}/messages`, 'POST', { text, sessionId: currentSessionId });
   } catch (err) {
     const pending = [...feedEl.querySelectorAll('.bubble.user.pending')].find((p) => p.textContent === text);
     if (pending) pending.remove();
     messageInput.value = text; // give the text back so it isn't lost
     autoGrow();
-    showToast("Message didn't send — check your connection and try again.", 'danger');
+    showToast(err.serverError || "Message didn't send — check your connection and try again.", 'danger');
     return null;
   } finally {
     hideTypingIndicator();
   }
   await refreshFeed({ forceScroll: true });
-  // A chat message can create/change/delete a task, note, or money record,
-  // or change the schedule -- keep every other page's data in sync.
+  // A chat message can create/change/delete a task or start/stop a timer:
+  // keep Today, Tasks and the timer pill in sync. (Notes and Finance reload
+  // whenever their page is opened.)
   refreshAllTaskViews();
-  loadNotesPage();
-  loadFinancePage();
   return data.reply;
 }
 
@@ -2431,7 +2824,7 @@ function encodeWav(samples, inRate) {
 async function transcribeSamples(samples, sampleRate) {
   const form = new FormData();
   form.append('audio', encodeWav(samples, sampleRate), 'speech.wav');
-  const res = await fetch(`${API}/voice/transcribe`, { method: 'POST', body: form });
+  const res = await apiFetch(`${API}/voice/transcribe`, { method: 'POST', body: form });
   if (!res.ok) throw new Error(`Transcription failed with ${res.status}`);
   const data = await res.json();
   return (data.text || '').trim();
@@ -2911,28 +3304,125 @@ document.getElementById('wakePill').addEventListener('click', () => {
 });
 
 // ================================================================
+// SIGN IN / SIGN OUT
+// ================================================================
+// One account, created on the server with scripts/create-user.js. The
+// session lives in an HttpOnly cookie this page can't read, so the server is
+// the only judge of "signed in": /auth/me at start-up, and any 401 later.
+
+let currentUser = null;
+
+function showLoginScreen() {
+  const screen = document.getElementById('loginScreen');
+  if (!screen.classList.contains('hidden')) return;
+  document.querySelector('.app-shell').inert = true;
+  screen.classList.remove('hidden');
+  document.getElementById('loginEmail').focus();
+}
+
+function setLoginError(message) {
+  const el = document.getElementById('loginError');
+  el.textContent = message || '';
+  el.classList.toggle('hidden', !message);
+}
+
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  if (!email || !password) {
+    setLoginError('Enter your email and password.');
+    return;
+  }
+  const button = document.getElementById('loginSubmit');
+  button.disabled = true;
+  setLoginError('');
+  try {
+    // Plain fetch, not apiFetch: a 401 here means "wrong password".
+    const res = await window.fetch(`${API}/auth/login`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ email, password }),
+    });
+    if (res.ok) {
+      location.reload(); // start the app fresh, signed in
+      return;
+    }
+    const data = await res.json().catch(() => null);
+    setLoginError((data && data.error) || 'Could not sign in — try again.');
+  } catch (err) {
+    setLoginError("Can't reach the server — check your connection and try again.");
+  }
+  button.disabled = false;
+  document.getElementById('loginPassword').select();
+});
+
+document.getElementById('signOutBtn').addEventListener('click', async () => {
+  try {
+    await window.fetch(`${API}/auth/logout`, { method: 'POST', credentials: 'include' });
+  } catch (err) {
+    // The reload below asks the server again either way.
+  }
+  location.reload();
+});
+
+// true = signed in, or the server can't be reached (then each view shows its
+// own "couldn't load" state, as before); false = show the sign-in screen.
+async function checkSignedIn() {
+  try {
+    const res = await window.fetch(`${API}/auth/me`, { credentials: 'include' });
+    if (res.status === 401) return false;
+    if (res.ok) currentUser = (await res.json()).user;
+    return true;
+  } catch (err) {
+    return true;
+  }
+}
+
+// ================================================================
 // INITIAL LOAD
 // ================================================================
 
 // Deferred to DOMContentLoaded so gts.js (loaded after this file) has run
 // and its page loaders exist before a #leads/#content URL is opened.
-document.addEventListener('DOMContentLoaded', () => {
+// Nothing loads (and nothing polls) until the server says we're signed in.
+document.addEventListener('DOMContentLoaded', async () => {
   renderIcons(document);
+  if (!(await checkSignedIn())) {
+    showLoginScreen();
+    return;
+  }
+  startApp();
+});
+
+function startApp() {
+  document.getElementById('accountEmail').textContent = currentUser ? currentUser.email : '';
   renderTodayHeader();
-  applyWorkspaceUi();
-  // Open the page named in the URL (#tasks, #finance...), e.g. after a refresh.
-  const initialPage = location.hash.slice(1);
-  if (PAGES.includes(initialPage) && initialPage !== 'today') showPage(initialPage, { push: false });
-  refreshFeed();
-  loadCapacity().then(loadTodayPage);
-  loadGoalsPage();
-  // Today's timeline "Edit" action reads full task details from this cache,
-  // so it has to be warm before the Tasks page is ever opened.
-  loadTasksPageData();
+  // Open the page named in the URL (#tasks, #finance...), e.g. after a
+  // refresh -- Today when there's none. Opening a page loads it.
+  const hashPage = location.hash.slice(1);
+  const initialPage = PAGES.includes(hashPage) ? hashPage : 'today';
+  showPage(initialPage, { push: false });
+  // Today also feeds the running-timer pill in the top bar, whatever page is open.
+  if (initialPage !== 'today') loadTodayPage();
+
+  // Keep Today current: a new day starting, a postponed task coming back, or
+  // a timer started from another device or from Chat.
+  setInterval(() => {
+    if (!document.hidden) loadTodayPage();
+  }, 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) loadTodayPage();
+  });
 
   wake.enabled = loadWakePreference();
   updateWakeUi();
   if (wake.enabled) startWakeStandby();
 
-  setInterval(refreshFeed, 5000);
-});
+  // New replies and reminders, while the conversation is on screen. Opening
+  // Chat catches up on anything that arrived meanwhile.
+  setInterval(() => {
+    if (!document.hidden && currentPageName() === 'chat') refreshFeed();
+  }, 5000);
+}
