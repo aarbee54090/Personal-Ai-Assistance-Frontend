@@ -77,16 +77,17 @@ Open **http://localhost:5173**.
 
 Make sure the backend is also running (default `http://localhost:3000`).
 
-**Backend address:** set `API_URL` in `.env` (e.g.
-`API_URL=http://localhost:3000/api`). `server.js` hands it to the page as
-`/config.js`, which loads before `app.js`. Keep it on the same host as the
-page (localhost with localhost), or the login cookie isn't sent. Left empty,
-`app.js` picks it: opened on localhost, `http://<same host>:3000/api`.
+**Backend address: one place, `API_URL` in `.env`** -- e.g.
+`API_URL=http://localhost:3000/api` or `API_URL=https://your-service.onrender.com/api`.
+The page always calls `/api` on its own server, and `server.js` forwards it
+to `API_URL`, so the login cookie works with a local or a deployed backend.
+`.env` is re-read when it changes (no restart), and the terminal says whether
+the address really is this app's backend.
 
-**Deployed (Vercel):** `server.js` doesn't run there, so `.env` isn't used.
-The static `config.js` has no address and `app.js` calls `/api` on its own
-domain, which `vercel.json` forwards to the Render backend -- change the
-backend there (`destination`). That keeps the login cookie first-party.
+**Deployed (Vercel):** `server.js` doesn't run there; Vercel forwards `/api`
+per `vercel.json`. When an `https` `API_URL` passes that check, `server.js`
+writes it into `vercel.json` for you -- commit and redeploy the frontend to
+use it live. A local address is never copied there.
 
 ## Signing in
 

@@ -1,14 +1,8 @@
-// Backend URL. Set by API_URL in frontend/.env (server.js hands it over as
-// config.js). Without it -- and always on the deployed site -- it's picked
-// here. Opened locally: the local backend on port 3000 of the same host
-// (localhost:5173 -> localhost:3000 counts as the same site, so the login
-// cookie is sent). Deployed: /api on this site's own domain, which
-// vercel.json forwards to the Render backend -- the browser only ever talks
-// to one site, so the login cookie stays first-party.
-const CONFIGURED_API = String((window.APP_CONFIG && window.APP_CONFIG.apiUrl) || '').trim().replace(/\/+$/, '');
-const API = CONFIGURED_API || (['localhost', '127.0.0.1'].includes(window.location.hostname)
-  ? `http://${window.location.hostname}:3000/api`
-  : '/api');
+// Backend URL: always /api on this site. Locally, server.js forwards it to
+// API_URL in frontend/.env; deployed, vercel.json forwards it (server.js
+// copies a working https API_URL there). The browser only ever talks to one
+// site, so the login cookie stays first-party whichever backend it is.
+const API = '/api';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 // Every backend call goes through here: it sends the login cookie, and a 401
@@ -3367,17 +3361,33 @@ document.getElementById('signOutBtn').addEventListener('click', async () => {
   location.reload();
 });
 
-// true = signed in, or the server can't be reached (then each view shows its
-// own "couldn't load" state, as before); false = show the sign-in screen.
+// 'in' = signed in, or the server can't be reached (then each view shows its
+// own "couldn't load" state); 'out' = show the sign-in screen; 'wrong' = the
+// server at /api has no sign-in route at all, so it isn't this app's backend
+// (an old deploy, or a service built from another repo).
 async function checkSignedIn() {
   try {
     const res = await window.fetch(`${API}/auth/me`, { credentials: 'include' });
-    if (res.status === 401) return false;
+    if (res.status === 401) return 'out';
+    if (res.status === 404) return 'wrong';
     if (res.ok) currentUser = (await res.json()).user;
-    return true;
+    return 'in';
   } catch (err) {
-    return true;
+    return 'in';
   }
+}
+
+// Says so on the sign-in screen instead of letting every page fail with 404s.
+function showWrongBackend() {
+  showLoginScreen();
+  const local = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  setLoginError(
+    `This page is connected to a server that isn't the Varsha backend (it has no sign-in: /api/auth/me answered 404). ` +
+      (local
+        ? 'Check API_URL in frontend/.env — the frontend terminal says which server it is.'
+        : 'Check which backend vercel.json forwards /api to, and that it runs the current backend code.')
+  );
+  document.getElementById('loginSubmit').disabled = true;
 }
 
 // ================================================================
@@ -3389,7 +3399,12 @@ async function checkSignedIn() {
 // Nothing loads (and nothing polls) until the server says we're signed in.
 document.addEventListener('DOMContentLoaded', async () => {
   renderIcons(document);
-  if (!(await checkSignedIn())) {
+  const state = await checkSignedIn();
+  if (state === 'wrong') {
+    showWrongBackend();
+    return;
+  }
+  if (state === 'out') {
     showLoginScreen();
     return;
   }
