@@ -3364,17 +3364,52 @@ document.getElementById('signOutBtn').addEventListener('click', async () => {
 // 'in' = signed in, or the server can't be reached (then each view shows its
 // own "couldn't load" state); 'out' = show the sign-in screen; 'wrong' = the
 // server at /api has no sign-in route at all, so it isn't this app's backend
-// (an old deploy, or a service built from another repo).
+// (an old deploy, or a service built from another repo); 'busy' = the host
+// answered for the server -- Render's free instance asleep or waking (429
+// "hibernate-rate-limited"), or the proxy timing out on it (502/503/504).
+const SERVER_BUSY = [429, 502, 503, 504];
+
 async function checkSignedIn() {
   try {
     const res = await window.fetch(`${API}/auth/me`, { credentials: 'include' });
     if (res.status === 401) return 'out';
     if (res.status === 404) return 'wrong';
+    if (SERVER_BUSY.includes(res.status)) return 'busy';
     if (res.ok) currentUser = (await res.json()).user;
     return 'in';
   } catch (err) {
     return 'in';
   }
+}
+
+// Asks again until the server itself answers, showing the waking screen
+// meanwhile -- instead of starting the app into a "couldn't load" on every page.
+async function waitForServer() {
+  const started = Date.now();
+  let delay = 3000;
+  let state = await checkSignedIn();
+  while (state === 'busy') {
+    showWakingScreen(Math.round((Date.now() - started) / 1000));
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    delay = Math.min(delay * 1.5, 15000);
+    state = await checkSignedIn();
+  }
+  hideWakingScreen();
+  return state;
+}
+
+function showWakingScreen(seconds) {
+  document.querySelector('.app-shell').inert = true;
+  document.getElementById('wakingScreen').classList.remove('hidden');
+  document.getElementById('wakingStatus').textContent =
+    seconds < 5 ? 'Waiting for the server' : `Still waiting for the server (${seconds} s)`;
+}
+
+function hideWakingScreen() {
+  const screen = document.getElementById('wakingScreen');
+  if (screen.classList.contains('hidden')) return;
+  screen.classList.add('hidden');
+  document.querySelector('.app-shell').inert = false;
 }
 
 // Says so on the sign-in screen instead of letting every page fail with 404s.
@@ -3399,7 +3434,7 @@ function showWrongBackend() {
 // Nothing loads (and nothing polls) until the server says we're signed in.
 document.addEventListener('DOMContentLoaded', async () => {
   renderIcons(document);
-  const state = await checkSignedIn();
+  const state = await waitForServer();
   if (state === 'wrong') {
     showWrongBackend();
     return;

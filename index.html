@@ -37,6 +37,20 @@
     </form>
   </div>
 
+  <!-- ---------- Server waking up (the free backend sleeps when idle) ---------- -->
+  <div class="login-screen hidden" id="wakingScreen">
+    <div class="login-card" role="status" aria-live="polite">
+      <div class="login-brand">
+        <div class="brand-mark" aria-hidden="true">VA</div>
+        <div>
+          <h1>Starting the server…</h1>
+          <p class="login-sub">It sleeps when nobody's using it and can take up to a minute to wake. This page carries on by itself.</p>
+        </div>
+      </div>
+      <p class="waking-status"><span class="spinner" aria-hidden="true"></span><span id="wakingStatus">Waiting for the server</span></p>
+    </div>
+  </div>
+
   <div class="app-shell">
 
     <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
