@@ -4,8 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="theme-color" content="#0b0b10" />
-<title>Varsha AI</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237c3aed'/%3E%3Ctext x='16' y='21' font-size='13' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'%3EVA%3C/text%3E%3C/svg%3E" />
+<title>Sairaa AI</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237c3aed'/%3E%3Ctext x='16' y='21' font-size='13' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'%3ESA%3C/text%3E%3C/svg%3E" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -18,9 +18,9 @@
   <div class="login-screen hidden" id="loginScreen">
     <form class="login-card" id="loginForm" novalidate aria-labelledby="loginTitle">
       <div class="login-brand">
-        <div class="brand-mark" aria-hidden="true">VA</div>
+        <div class="brand-mark" aria-hidden="true">SA</div>
         <div>
-          <h1 id="loginTitle">Sign in to Varsha AI</h1>
+          <h1 id="loginTitle">Sign in to Sairaa AI</h1>
           <p class="login-sub">Your personal and GTS workspace.</p>
         </div>
       </div>
@@ -41,7 +41,7 @@
   <div class="login-screen hidden" id="wakingScreen">
     <div class="login-card" role="status" aria-live="polite">
       <div class="login-brand">
-        <div class="brand-mark" aria-hidden="true">VA</div>
+        <div class="brand-mark" aria-hidden="true">SA</div>
         <div>
           <h1>Starting the server…</h1>
           <p class="login-sub">It sleeps when nobody's using it and can take up to a minute to wake. This page carries on by itself.</p>
@@ -57,9 +57,9 @@
 
     <aside class="sidebar" id="sidebar" aria-label="Sidebar">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">VA</div>
+        <div class="brand-mark" aria-hidden="true">SA</div>
         <div class="brand-text">
-          <div class="brand-name">Varsha AI</div>
+          <div class="brand-name">Sairaa AI</div>
           <div class="brand-sub">Your Personal AI Assistant</div>
         </div>
       </div>
@@ -85,6 +85,7 @@
           <li><button class="nav-item" data-page="news" data-icon="news">Intelligence</button></li>
           <li><button class="nav-item" data-page="leads" data-icon="users">Leads</button></li>
           <li><button class="nav-item" data-page="content" data-icon="megaphone">Content</button></li>
+          <li><button class="nav-item" data-page="ai" data-icon="cpu">AI models</button></li>
           <li><button class="nav-item" data-page="settings" data-icon="settings">Settings</button></li>
         </ul>
       </nav>
@@ -99,7 +100,7 @@
           <button type="button" class="timer-pill hidden" id="timerPill"><span class="timer-pill-dot" aria-hidden="true"></span><span class="timer-pill-time" id="timerPillTime">0:00</span><span class="timer-pill-title" id="timerPillTitle"></span></button>
           <button type="button" class="wake-pill hidden" id="wakePill"><span class="wake-dot"></span><span class="wake-pill-label"></span></button>
           <button class="icon-btn" id="notificationsBtn" title="Notifications" aria-label="Notifications" data-icon="bell"></button>
-          <div class="avatar" aria-hidden="true">VA</div>
+          <div class="avatar" aria-hidden="true">SA</div>
         </div>
       </header>
 
@@ -198,7 +199,7 @@
             <div class="voice-status" id="voiceStatus" role="status" aria-live="polite"></div>
             <form id="messageForm" class="composer">
               <button type="button" id="micBtn" class="mic-btn" title="Voice mode" aria-label="Voice mode" aria-pressed="false" data-icon="mic"></button>
-              <textarea id="messageInput" rows="1" placeholder="Ask Varsha anything..." aria-label="Message"></textarea>
+              <textarea id="messageInput" rows="1" placeholder="Ask Sairaa anything..." aria-label="Message"></textarea>
               <button type="submit" class="send-btn" aria-label="Send message" data-icon="send"></button>
             </form>
           </div>
@@ -406,6 +407,33 @@
           </div>
         </section>
 
+        <!-- ---------- AI models: a dashboard of keys, models and limits ---------- -->
+        <section class="page hidden" id="page-ai">
+          <div class="page-header">
+            <div>
+              <p>The AI services behind chat, voice and images — every key and model, its limits, and whether it's working.</p>
+            </div>
+            <div class="page-header-actions">
+              <button class="btn btn-secondary" id="aiCheckBtn" data-icon="refresh"><span class="btn-label">Check keys</span></button>
+              <button class="btn btn-primary" id="aiTestChainBtn" data-icon="sparkle"><span class="btn-label">Test chat now</span></button>
+            </div>
+          </div>
+          <div class="ai-dash" id="aiDash">
+            <!-- What's answering, the order chat tries providers in, the headline numbers -->
+            <div class="ai-overview" id="aiOverview"></div>
+            <div class="filter-bar ai-filter-bar hidden" id="aiFilterBar">
+              <div class="filter-tabs scroll-tabs" id="aiProviderTabs" role="group" aria-label="Show provider"></div>
+              <div class="toggle-row ai-problems">
+                <button type="button" class="toggle" id="aiProblemsToggle" role="switch" aria-checked="false" aria-labelledby="aiProblemsLabel"></button>
+                <label id="aiProblemsLabel" for="aiProblemsToggle">Only problems</label>
+              </div>
+            </div>
+            <!-- A card per provider: a tile per key (limits as meters) and per model -->
+            <div class="ai-providers" id="aiProviders"></div>
+            <p class="ai-footnote" id="aiFootnote"></p>
+          </div>
+        </section>
+
         <!-- ---------- Settings ---------- -->
         <section class="page hidden" id="page-settings">
           <div class="page-header">
@@ -441,7 +469,7 @@
             <div class="settings-row">
               <div>
                 <div class="settings-row-label">Wake word — “Hello Sairaa”</div>
-                <div class="settings-row-hint">Say “Hello Sairaa” or “Sairaa” to start a voice conversation hands-free, from any page — or say it with your request (“Sairaa, spent 500 on lunch”). Uses the microphone while this tab is open; short bits of speech are sent to a speech-recognition service to listen for the name.</div>
+                <div class="settings-row-hint">Say “Hello Sairaa” or “Sairaa” to start a voice conversation hands-free, from any page — or say it with your request (“Sairaa, spent 500 on lunch”). You stay on the page you're on; a small bar at the bottom shows the conversation, and it ends by itself after a few quiet seconds. Uses the microphone while this tab is open; short bits of speech are sent to a speech-recognition service to listen for the name.</div>
                 <div class="settings-row-hint wake-status-text" id="wakeStatusText"></div>
               </div>
               <button type="button" class="toggle" id="wakeToggle" role="switch" aria-checked="false" aria-label="Wake word Hello Sairaa"></button>
@@ -1035,6 +1063,16 @@
         <button class="btn btn-danger" id="confirmOkBtn">Delete</button>
       </div>
     </div>
+  </div>
+
+  <!-- ---------- Voice conversation, over whatever page is open ---------- -->
+  <div class="voice-hud hidden" id="voiceHud" role="region" aria-label="Voice conversation">
+    <span class="voice-hud-orb" aria-hidden="true"></span>
+    <div class="voice-hud-body">
+      <div class="voice-hud-status" id="voiceHudStatus" role="status" aria-live="polite"></div>
+      <div class="voice-hud-text" id="voiceHudText"></div>
+    </div>
+    <button type="button" class="voice-hud-end" id="voiceHudEnd" title="End conversation" aria-label="End voice conversation" data-icon="x"></button>
   </div>
 
   <div class="toast-stack" id="toastStack" role="status" aria-live="polite"></div>

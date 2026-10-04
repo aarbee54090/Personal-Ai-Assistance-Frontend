@@ -55,6 +55,10 @@ const ICONS = {
   sparkle: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>',
   play: '<polygon points="7 4 20 12 7 20 7 4"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+  pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2"/><path d="m16 7 3 3"/><path d="m19 4 2 2"/>',
+  circle: '<circle cx="12" cy="12" r="8"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
   forward: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
   coffee: '<path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/>',
   history: '<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 14"/>',
@@ -331,9 +335,9 @@ function switchToSession(sessionId) {
 
 // ---------- Router ----------
 
-const PAGES = ['today', 'tasks', 'records', 'calendar', 'chat', 'news', 'notes', 'finance', 'leads', 'content', 'settings'];
+const PAGES = ['today', 'tasks', 'records', 'calendar', 'chat', 'news', 'notes', 'finance', 'leads', 'content', 'ai', 'settings'];
 // Everything not in the main four lives under "More" (index.html).
-const SECONDARY_PAGES = ['calendar', 'records', 'finance', 'news', 'leads', 'content', 'settings'];
+const SECONDARY_PAGES = ['calendar', 'records', 'finance', 'news', 'leads', 'content', 'ai', 'settings'];
 const PAGE_TITLES = {
   today: 'Today',
   tasks: 'Tasks',
@@ -345,6 +349,7 @@ const PAGE_TITLES = {
   finance: 'Finance',
   leads: 'Leads',
   content: 'Content',
+  ai: 'AI models',
   settings: 'Settings',
 };
 
@@ -363,7 +368,7 @@ function showPage(name, { push = true, focus = false } = {}) {
   navMoreToggle.classList.toggle('active', inMore);
   if (inMore && changed) setNavMoreOpen(true);
   document.getElementById('pageTitle').textContent = PAGE_TITLES[name];
-  document.title = `${PAGE_TITLES[name]} · Varsha AI`;
+  document.title = `${PAGE_TITLES[name]} · Sairaa AI`;
   if (push && location.hash !== `#${name}`) history.pushState(null, '', `#${name}`);
   if (changed) document.getElementById('main').scrollTop = 0;
   if (focus) document.getElementById('pageTitle').focus({ preventScroll: true });
@@ -386,6 +391,8 @@ function showPage(name, { push = true, focus = false } = {}) {
   if (name === 'finance') loadFinancePage();
   if (name === 'calendar') loadCalendarPage();
   if (name === 'settings') loadSettingsPage();
+  if (name === 'ai') loadAiStatusPage();
+  renderVoiceHud(); // a voice conversation shows in the HUD everywhere but Chat
 }
 document.querySelectorAll('.nav-item[data-page]').forEach((btn) =>
   btn.addEventListener('click', () => showPage(btn.dataset.page, { focus: true }))
@@ -470,9 +477,10 @@ document.getElementById('notificationsBtn').addEventListener('click', async () =
 // ================================================================
 // Two kinds of task (backend models/Task.js): daily ones are due on their
 // day and carry a missed count until they're done; weekly ones are
-// free-time work. Every task has a timer. One runs at a time, and the
-// server records each session when it stops -- by hand, or by completing or
-// postponing the task.
+// free-time work. Every task has a timer. One runs at a time; it pauses
+// rather than stops -- a paused task keeps its clock (`sessionSeconds`) and
+// Start resumes from there, until it's completed or postponed. The server
+// records each stretch when the timer stops.
 
 const WEEKDAY_ORDER = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const WEEKDAY_SHORT = { monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed', thursday: 'Thu', friday: 'Fri', saturday: 'Sat', sunday: 'Sun' };
@@ -577,19 +585,28 @@ function liveAttrs(since, base = 0, format = 'clock') {
   return since ? `data-since="${escapeHtml(since)}" data-base="${base}" data-format="${format}"` : '';
 }
 
-// The running timer stays visible in the top bar on every page.
+// The running timer stays visible in the top bar on every page -- or, when
+// nothing runs, the one paused last today, frozen where it stopped.
 function renderTimerPill() {
   const pill = document.getElementById('timerPill');
   const time = document.getElementById('timerPillTime');
   const running = todayData && todayData.running;
-  pill.classList.toggle('hidden', !running);
-  if (!running) {
+  const task = running || (todayData && todayData.paused);
+  pill.classList.toggle('hidden', !task);
+  pill.classList.toggle('is-paused', !running && !!task);
+  if (!task) {
     delete time.dataset.since;
     return;
   }
-  time.dataset.since = running.timerStartedAt;
-  document.getElementById('timerPillTitle').textContent = running.title;
-  pill.setAttribute('aria-label', `Timer running on ${running.title}. Open Today.`);
+  if (running) {
+    time.dataset.since = running.timerStartedAt;
+    time.dataset.base = running.sessionSeconds || 0;
+  } else {
+    delete time.dataset.since;
+    time.textContent = fmtClock(task.sessionSeconds);
+  }
+  document.getElementById('timerPillTitle').textContent = task.title;
+  pill.setAttribute('aria-label', `Timer ${running ? 'running' : `paused at ${fmtClock(task.sessionSeconds)}`} on ${task.title}. Open Today.`);
   tickTimers();
 }
 document.getElementById('timerPill').addEventListener('click', () => showPage('today', { focus: true }));
@@ -603,15 +620,16 @@ const ACTION_TOASTS = {
   start: (r) => {
     // Two starts at the same moment: the server keeps the later one running.
     if (!r.task.timerStartedAt) return 'Another timer started at the same moment — that one is running.';
-    return r.stopped.length ? `Timer started. Stopped "${r.stopped[0].title}".` : 'Timer started.';
+    const started = r.resumed ? `Resumed from ${fmtClock(r.task.sessionSeconds)}.` : 'Timer started.';
+    return r.stopped.length ? `${started} Paused "${r.stopped[0].title}".` : started;
   },
-  stop: (r) => (r.log ? `Stopped — ${fmtSpent(r.log.seconds)} recorded.` : 'Timer stopped.'),
+  pause: (r) => (r.log ? `Paused at ${fmtClock(r.task.sessionSeconds)}.` : 'Timer paused.'),
   complete: (r) => (r.log && r.log.seconds ? `Done — ${fmtSpent(r.log.seconds)} recorded.` : 'Done.'),
   reopen: () => 'Reopened.',
   postpone: postponeToast,
 };
 
-// start / stop / complete / reopen / postpone, from any page.
+// start / pause / complete / reopen / postpone, from any page.
 async function taskAction(id, action, body) {
   try {
     const result = await apiSend(`${API}/tasks/${id}/${action}`, 'POST', body || {});
@@ -700,10 +718,13 @@ function postponedText(t) {
 function buildTaskRow(t, { label = '', postpone = false } = {}) {
   const checked = isChecked(t);
   const running = !!t.timerStartedAt;
+  const paused = !running && !!t.paused;
   const open = t.status === 'pending';
   const title = escapeHtml(t.title);
+  const timerLabel = running ? 'Pause' : paused ? 'Resume' : 'Start';
   const badges = [
     label ? `<span class="tag tag-next">${escapeHtml(label)}</span>` : '',
+    paused ? `<span class="tag tag-paused">Paused at ${fmtClock(t.sessionSeconds)}</span>` : '',
     missedTagHtml(t),
     t.postponed && !running ? `<span class="tag tag-muted">${escapeHtml(postponedText(t))}</span>` : '',
     t.status === 'skipped' ? '<span class="tag tag-muted">Skipped</span>' : '',
@@ -713,7 +734,7 @@ function buildTaskRow(t, { label = '', postpone = false } = {}) {
   const canPostpone = postpone && open && !checked && t.dueToday && !t.postponed;
 
   const row = document.createElement('div');
-  row.className = `task-card${running ? ' is-running' : ''}${checked ? ' is-done' : ''}`;
+  row.className = `task-card${running ? ' is-running' : ''}${paused ? ' is-paused' : ''}${checked ? ' is-done' : ''}`;
   row.innerHTML = `
     <button type="button" class="task-check${checked ? ' done' : ''}" role="checkbox" aria-checked="${checked}" aria-label="Done: ${title}" ${checked ? 'data-icon="check"' : ''}></button>
     <div class="task-card-body">
@@ -726,7 +747,7 @@ function buildTaskRow(t, { label = '', postpone = false } = {}) {
     </div>
     <span class="task-card-time" title="Total time on this task" ${liveAttrs(running && t.timerStartedAt, t.totalSeconds, 'spent')}>${t.totalSeconds || running ? fmtSpent(t.totalSeconds + t.runningSeconds) : ''}</span>
     ${open
-      ? `<button type="button" class="timer-btn${running ? ' running' : ''}" data-icon="${running ? 'stop' : 'play'}" aria-label="${running ? 'Stop' : 'Start'} timer: ${title}"></button>`
+      ? `<button type="button" class="timer-btn${running ? ' running' : ''}${paused ? ' paused' : ''}" data-icon="${running ? 'pause' : 'play'}" title="${timerLabel} timer" aria-label="${timerLabel} timer: ${title}"></button>`
       : '<span class="timer-btn-spacer"></span>'}
     ${canPostpone
       ? `<div class="timeline-actions">
@@ -743,7 +764,7 @@ function buildTaskRow(t, { label = '', postpone = false } = {}) {
     withBusy(e.currentTarget, () => taskAction(t._id, checked ? 'reopen' : 'complete'))
   );
   const timerBtn = row.querySelector('.timer-btn');
-  if (timerBtn) timerBtn.addEventListener('click', (e) => withBusy(e.currentTarget, () => taskAction(t._id, running ? 'stop' : 'start')));
+  if (timerBtn) timerBtn.addEventListener('click', (e) => withBusy(e.currentTarget, () => taskAction(t._id, running ? 'pause' : 'start')));
   const menuBtn = row.querySelector('.row-postpone');
   if (menuBtn) wireMenu(menuBtn, menuBtn.nextElementSibling, (until) => withBusy(menuBtn, () => taskAction(t._id, 'postpone', { until })));
   renderIcons(row);
@@ -874,6 +895,7 @@ function renderFocusCard(data) {
   const restoreFocus = refocusFocusCard;
   refocusFocusCard = false;
   card.classList.toggle('is-running', !!(task && task.timerStartedAt));
+  card.classList.toggle('is-paused', !!(task && !task.timerStartedAt && task.paused));
   if (!task) {
     card.innerHTML = focusEmptyHtml(data.stats);
     renderIcons(card);
@@ -884,13 +906,15 @@ function renderFocusCard(data) {
   }
 
   const running = !!task.timerStartedAt;
+  const paused = !running && !!task.paused;
+  const sessionSecs = task.sessionSeconds || 0; // the session before the running stretch
   const rest = data.queue.slice(1);
   const restDaily = rest.filter((t) => t.kind === 'daily').length;
   const restWeekly = rest.filter((t) => t.kind === 'weekly').length;
   const countParts = [];
   if (task.kind === 'daily' || restDaily) countParts.push(restDaily ? `${restDaily} more daily` : 'Last daily task');
   if (restWeekly) countParts.push(`${restWeekly} free-time`);
-  const eyebrow = running ? 'Working on' : task.kind === 'weekly' ? 'Free time' : 'Now';
+  const eyebrow = running ? 'Working on' : paused ? 'Paused' : task.kind === 'weekly' ? 'Free time' : 'Now';
   const todaySecs = task.todaySeconds || 0; // finished sessions today
   const title = escapeHtml(task.title);
   const longRun = running && task.runningSeconds >= LONG_RUN_SECONDS;
@@ -907,17 +931,17 @@ function renderFocusCard(data) {
       ${missedTagHtml(task)}
     </div>
     ${task.notes ? `<p class="focus-notes">${escapeHtml(task.notes)}</p>` : ''}
-    <div class="focus-timer${running ? ' running' : ''}" role="timer" aria-label="Current session" ${liveAttrs(running && task.timerStartedAt)}>${fmtClock(task.runningSeconds)}</div>
+    <div class="focus-timer${running ? ' running' : ''}${paused ? ' paused' : ''}" role="timer" aria-label="${paused ? 'Session, paused' : 'Current session'}" ${liveAttrs(running && task.timerStartedAt, sessionSecs)}>${fmtClock(sessionSecs + task.runningSeconds)}</div>
     <div class="focus-timer-meta">
       Today on this <strong ${liveAttrs(running && task.timerStartedAt, todaySecs, 'spent')}>${fmtSpent(todaySecs + task.runningSeconds)}</strong>
       · Total <strong ${liveAttrs(running && task.timerStartedAt, task.totalSeconds, 'spent')}>${fmtSpent(task.totalSeconds + task.runningSeconds)}</strong>
     </div>
-    ${longRun ? '<p class="focus-warning" role="note">This timer has been running for over 8 hours. If you forgot to stop it, stop it now and correct the time in Records.</p>' : ''}
+    ${longRun ? '<p class="focus-warning" role="note">This timer has been running for over 8 hours. If you forgot to pause it, pause it now and correct the time in Records.</p>' : ''}
     <div class="focus-actions">
       ${running
-        ? `<button type="button" class="btn btn-secondary btn-lg" data-focus="stop" data-icon="stop"><span class="btn-label">Stop</span></button>
+        ? `<button type="button" class="btn btn-secondary btn-lg" data-focus="pause" data-icon="pause"><span class="btn-label">Pause</span></button>
            <button type="button" class="btn btn-primary btn-lg" data-focus="complete" data-icon="check"><span class="btn-label">Complete</span></button>`
-        : `<button type="button" class="btn btn-primary btn-lg focus-start" data-focus="start" data-icon="play"><span class="btn-label">Start</span></button>
+        : `<button type="button" class="btn btn-primary btn-lg focus-start" data-focus="start" data-icon="play"><span class="btn-label">${paused ? 'Resume' : 'Start'}</span></button>
            <button type="button" class="btn btn-secondary btn-lg" data-focus="complete" data-icon="check"><span class="btn-label">Complete</span></button>`}
       <div class="focus-postpone">
         <button type="button" class="btn btn-ghost btn-lg" data-focus="postpone" data-icon="forward" aria-haspopup="true" aria-expanded="false"><span class="btn-label">Postpone</span></button>
@@ -932,9 +956,9 @@ function renderFocusCard(data) {
   renderIcons(card);
   if (restoreFocus) card.querySelector('.focus-actions .btn').focus({ preventScroll: true });
 
-  // While one action runs, the card's other actions wait: Stop and Complete
+  // While one action runs, the card's other actions wait: Pause and Complete
   // (or Start and Postpone) can't race each other.
-  const actionButtons = [...card.querySelectorAll('[data-focus="start"], [data-focus="stop"], [data-focus="complete"], [data-focus="postpone"]')];
+  const actionButtons = [...card.querySelectorAll('[data-focus="start"], [data-focus="pause"], [data-focus="complete"], [data-focus="postpone"]')];
   const act = (action, body) => {
     refocusFocusCard = true;
     actionButtons.forEach((b) => { b.disabled = true; });
@@ -942,8 +966,8 @@ function renderFocusCard(data) {
   };
   const start = card.querySelector('[data-focus="start"]');
   if (start) start.addEventListener('click', () => act('start'));
-  const stop = card.querySelector('[data-focus="stop"]');
-  if (stop) stop.addEventListener('click', () => act('stop'));
+  const pause = card.querySelector('[data-focus="pause"]');
+  if (pause) pause.addEventListener('click', () => act('pause'));
   card.querySelector('[data-focus="complete"]').addEventListener('click', () => act('complete'));
   card.querySelector('[data-focus="edit"]').addEventListener('click', () => openTaskModal(task));
   wireMenu(card.querySelector('[data-focus="postpone"]'), card.querySelector('.focus-menu'), (until) => act('postpone', { until }));
@@ -1324,7 +1348,7 @@ document.getElementById('taskSearchInput').addEventListener('input', (e) => {
 // ================================================================
 // Every timer session and every completion, grouped by day.
 
-const OUTCOME_LABELS = { completed: 'Completed', stopped: 'Stopped', postponed: 'Postponed' };
+const OUTCOME_LABELS = { completed: 'Completed', paused: 'Paused', stopped: 'Stopped', postponed: 'Postponed' };
 let recordDays = 1;
 let cachedRecords = [];
 let editingRecord = null;
@@ -1362,14 +1386,14 @@ function renderRecordList(logs) {
   if (running) {
     const live = document.createElement('div');
     live.className = 'record-live';
-    live.innerHTML = `<span class="focus-live-dot" aria-hidden="true"></span><span><strong>${escapeHtml(running.title)}</strong> is running · <span ${liveAttrs(running.timerStartedAt)}>${fmtClock(running.runningSeconds)}</span> — recorded when it stops.</span>`;
+    live.innerHTML = `<span class="focus-live-dot" aria-hidden="true"></span><span><strong>${escapeHtml(running.title)}</strong> is running · <span ${liveAttrs(running.timerStartedAt)}>${fmtClock(running.runningSeconds)}</span> — recorded when you pause or complete it.</span>`;
     container.appendChild(live);
   }
   if (!logs.length) {
     container.insertAdjacentHTML('beforeend', emptyStateHtml({
       icon: 'history',
       title: 'No records yet',
-      message: recordDays === 1 ? 'Start a task on Today — its time lands here when the timer stops.' : 'Nothing recorded in this range.',
+      message: recordDays === 1 ? 'Start a task on Today — its time lands here when you pause or complete it.' : 'Nothing recorded in this range.',
     }));
     renderIcons(container);
     return;
@@ -1932,7 +1956,7 @@ function renderNoteGrid() {
     container.innerHTML = emptyStateHtml({
       icon: 'note',
       title: noteSearch ? 'No notes match' : 'No notes yet',
-      message: noteSearch ? 'Try a different search.' : 'Write one here, or tell Varsha "note that…" in Chat.',
+      message: noteSearch ? 'Try a different search.' : 'Write one here, or tell Sairaa "note that…" in Chat.',
       actionLabel: noteSearch ? null : 'New note',
       actionId: 'notesEmptyCreateBtn',
     });
@@ -2090,7 +2114,7 @@ function renderTransactionList() {
     container.innerHTML = emptyStateHtml({
       icon: 'wallet',
       title: hasAny ? 'Nothing here' : 'No records this month',
-      message: hasAny ? 'Try a different filter.' : 'Add one here, or tell Varsha "spent 500 on lunch" in Chat.',
+      message: hasAny ? 'Try a different filter.' : 'Add one here, or tell Sairaa "spent 500 on lunch" in Chat.',
       actionLabel: hasAny ? null : 'New record',
       actionId: 'financeEmptyCreateBtn',
     });
@@ -2388,6 +2412,714 @@ async function loadSessionsList() {
 }
 
 // ================================================================
+// AI MODELS -- a dashboard of the services behind chat, voice and images
+// ================================================================
+// What GET /ai/status reports (backend services/ai/statusService.js): each
+// provider's keys (masked -- the page never gets a whole key), models and
+// limits, and how they've done since the server last started. "Check keys"
+// asks each provider about its keys without using any quota (it runs by
+// itself the first time the page opens after a restart); "Test" sends one
+// tiny prompt, which uses one request of that provider's quota.
+//
+// Top to bottom: what's answering now and the order chat tries providers
+// in, a row of headline numbers, then a card per provider with a tile for
+// every key (its limits as meters) and every model. A status is always an
+// icon plus a word, never color alone, and every meter writes its numbers
+// out beside the bar.
+
+const AI_TYPE_TITLES = { text: 'Text', vision: 'Images', audio: 'Speech to text' };
+const AI_MODEL_GROUPS = { text: 'Text models', vision: 'Image models', audio: 'Speech-to-text models' };
+const AI_ROLES = { text: 'chat', vision: 'images', audio: 'voice' };
+// Every state the page shows: its tone (ok / warn / bad / muted), icon and words.
+const AI_STATES = {
+  working: { tone: 'ok', icon: 'check', label: 'Working' },
+  verified: { tone: 'ok', icon: 'check', label: 'Key OK' },
+  reachable: { tone: 'muted', icon: 'circle', label: 'Reachable' },
+  unused: { tone: 'muted', icon: 'circle', label: 'Not used yet' },
+  unknown: { tone: 'muted', icon: 'circle', label: 'Not tried' },
+  'no-keys': { tone: 'muted', icon: 'circle', label: 'No key set' },
+  cooldown: { tone: 'warn', icon: 'clock', label: 'Cooling down' },
+  missing: { tone: 'warn', icon: 'alert', label: 'Not offered' },
+  error: { tone: 'bad', icon: 'alert', label: 'Error' },
+  failing: { tone: 'bad', icon: 'x', label: 'Failing' },
+  invalid: { tone: 'bad', icon: 'ban', label: 'Rejected' },
+  down: { tone: 'bad', icon: 'ban', label: 'Unavailable' },
+};
+// A key serves several types; its tile leads with the state that matters most.
+const AI_KEY_PRIORITY = ['invalid', 'cooldown', 'working', 'error', 'verified', 'reachable', 'unused'];
+const AI_PROBLEM_KEYS = ['invalid', 'cooldown', 'error'];
+const AI_PROBLEM_MODELS = ['failing', 'missing'];
+// What Groq's rate-limit headers count (its docs): requests per day, tokens per minute.
+const AI_LIMIT_WINDOWS = { groq: { requests: 'per day', tokens: 'per minute' } };
+const AI_POLL_MS = 15000; // while the page is open: the meters and "last answered" stay current
+
+let aiStatus = null;
+let aiChainResult = null;
+let aiProviderFilter = 'all';
+let aiProblemsOnly = false;
+let aiBusy = 0; // checks and tests in flight -- the background refresh waits for them
+let aiPollTimer = null;
+let aiAutoChecked = false;
+const aiTestResults = new Map(); // "provider:type:model" -> the last Test's result
+
+function aiAgo(ms) {
+  return ms && Date.now() - ms < 45000 ? 'just now' : timeAgo(ms);
+}
+
+function aiNum(n) {
+  return Number(n).toLocaleString();
+}
+
+function aiState(state) {
+  return AI_STATES[state] || AI_STATES.unknown;
+}
+
+function aiProviderLabel(name) {
+  const p = aiStatus && aiStatus.providers.find((x) => x.name === name);
+  return p ? p.label : name;
+}
+
+// A status badge: icon + word. With `text`, the word is replaced (e.g. a
+// provider's name) and the state is still read out to screen readers.
+function aiBadge(state, text = null) {
+  const s = aiState(state);
+  const words = text == null ? escapeHtml(s.label) : `${escapeHtml(text)}<span class="sr-only">: ${escapeHtml(s.label)}</span>`;
+  return `<span class="ai-badge tone-${s.tone}" data-icon="${s.icon}"${text == null ? '' : ` title="${escapeHtml(s.label)}"`}>${words}</span>`;
+}
+
+// A one-line message under a tile's numbers; long ones stop at three lines,
+// with the whole text on hover.
+function aiMsgHtml(tone, text) {
+  return `<div class="ai-msg ${tone}" title="${escapeHtml(text)}">${escapeHtml(text)}</div>`;
+}
+
+// "2m59.56s" -> "resets in 2m59s"; an epoch timestamp -> "resets at 14:05".
+function aiResetText(reset) {
+  if (reset == null || reset === '') return '';
+  if (/^\d{10,13}$/.test(String(reset))) {
+    const ms = String(reset).length === 13 ? Number(reset) : Number(reset) * 1000;
+    return `resets at ${fmtBlockTime(new Date(ms).toISOString())}`;
+  }
+  return `resets in ${String(reset).replace(/(\d+)\.\d+s/, '$1s')}`;
+}
+
+// "groq (qwen/x) The model … does not exist" -> "The model … does not
+// exist": the tile already says which provider and model it is.
+function aiCleanError(provider, text) {
+  const raw = String(text || '');
+  const name = String(provider).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const cleaned = raw
+    .replace(new RegExp(`^${name}\\s*(\\([^)]*\\))?\\s*`, 'i'), '')
+    .replace(/^(vision )?request failed:?\s*/i, '')
+    .trim();
+  return cleaned || raw;
+}
+
+// "HTTP 404 · The model … does not exist" -- the status only when the
+// message doesn't already say it. A 429 is temporary, so it's a warning.
+function aiErrorHtml(provider, status, message, { prefix = '', suffix = '' } = {}) {
+  const text = aiCleanError(provider, message);
+  const line = status && !text.includes(String(status)) ? `HTTP ${status} · ${text}` : text;
+  return aiMsgHtml(status === 429 ? 'warn' : 'bad', `${prefix}${line}${suffix}`);
+}
+
+// Model ids may break after a "/" rather than mid-word.
+function aiModelIdHtml(id) {
+  return String(id).split('/').map(escapeHtml).join('/<wbr>');
+}
+
+function aiMeterLevel(frac) {
+  return frac >= 0.85 ? 'bad' : frac >= 0.6 ? 'warn' : 'ok';
+}
+
+function aiMeterBar(frac, used) {
+  const width = used > 0 ? `max(3px, ${(frac * 100).toFixed(1)}%)` : '0';
+  return `<div class="ai-meter-track" aria-hidden="true"><div class="ai-meter-fill" style="width:${width}"></div></div>`;
+}
+
+// One limit as a meter: the fill is what's used and its color the severity
+// (violet, amber from 60%, red from 85%), on a track tinted the same hue.
+// The numbers are written out above the bar, which is hidden from screen
+// readers as decoration.
+function aiMeterHtml({ label, used, limit, note = '', format = aiNum }) {
+  const frac = limit > 0 ? Math.min(1, Math.max(0, used / limit)) : 0;
+  return `
+    <div class="ai-meter level-${aiMeterLevel(frac)}">
+      <div class="ai-meter-top">
+        <span class="ai-meter-label">${escapeHtml(label)}</span>
+        <span class="ai-meter-value">${escapeHtml(format(used))} / ${escapeHtml(format(limit))}</span>
+      </div>
+      ${aiMeterBar(frac, used)}
+      ${note ? `<div class="ai-meter-note">${escapeHtml(note)}</div>` : ''}
+    </div>`;
+}
+
+// What the provider's own rate-limit headers said on its last answer.
+function aiProviderLimitMeters(provider, limits) {
+  if (!limits) return '';
+  const windows = AI_LIMIT_WINDOWS[provider] || {};
+  const who = aiProviderLabel(provider);
+  const asOf = `as of ${aiAgo(limits.at)}`;
+  const one = (what, l, window) => {
+    if (!l) return '';
+    const limit = Number(l.limit);
+    const remaining = Number(l.remaining);
+    const reset = l.reset ? aiResetText(l.reset) : '';
+    if (!Number.isFinite(limit) || limit <= 0 || !Number.isFinite(remaining)) {
+      return Number.isFinite(remaining)
+        ? `<div class="ai-meter-note">${escapeHtml([`${what} · ${who}: ${aiNum(remaining)} left`, reset].filter(Boolean).join(' · '))}</div>`
+        : '';
+    }
+    return aiMeterHtml({
+      label: `${what}${window ? ` ${window}` : ''} · ${who}`,
+      used: Math.max(0, limit - remaining),
+      limit,
+      note: [`${aiNum(remaining)} left`, reset, asOf].filter(Boolean).join(' · '),
+    });
+  };
+  return [
+    one('Requests', limits.requests, windows.requests),
+    one('Tokens', limits.tokens, windows.tokens),
+    limits.retryAfter ? `<div class="ai-meter-note">${escapeHtml(`${who} asked to wait ${limits.retryAfter} s (${asOf})`)}</div>` : '',
+  ].join('');
+}
+
+// OpenRouter's account details, from Check keys: plan, spend, credit limit.
+function aiAccountHtml(account) {
+  if (!account) return '';
+  const money = (n) => `$${Number(n).toFixed(2)}`;
+  const chips = [];
+  if (account.isFreeTier != null) chips.push(account.isFreeTier ? 'Free tier' : 'Credits bought');
+  if (account.usage != null) chips.push(`${money(account.usage)} spent${account.usageDaily != null ? ` · ${money(account.usageDaily)} today` : ''}`);
+  if (account.limit == null) chips.push('No credit limit');
+  const meter = account.limit != null && account.limitRemaining != null
+    ? aiMeterHtml({
+      label: 'Credit · OpenRouter',
+      used: Math.max(0, account.limit - account.limitRemaining),
+      limit: account.limit,
+      format: money,
+      note: `${money(account.limitRemaining)} left`,
+    })
+    : '';
+  return `${chips.length ? `<div class="ai-chips">${chips.map((c) => `<span>${escapeHtml(c)}</span>`).join('')}</div>` : ''}${meter}`;
+}
+
+// One tile per key. A key is the same string for every type its provider
+// uses it for (text, images, voice), each with its own state and limits.
+function aiKeyTiles(p) {
+  const tiles = [];
+  for (let index = 0; index < p.keyCount; index += 1) {
+    const uses = p.sections.filter((s) => s.keys[index]).map((s) => ({ section: s, key: s.keys[index] }));
+    if (!uses.length) continue;
+    const states = uses.map((u) => u.key.state);
+    const checked = uses.find((u) => u.key.check);
+    tiles.push({
+      index,
+      masked: uses[0].key.masked,
+      uses,
+      state: AI_KEY_PRIORITY.find((s) => states.includes(s)) || 'unused',
+      check: checked ? checked.key.check : null,
+    });
+  }
+  return tiles;
+}
+
+function aiKeyTileHtml(p, tile) {
+  const several = tile.uses.length > 1;
+  const lastOk = Math.max(0, ...tile.uses.map((u) => u.key.lastOkAt || 0));
+  const sub = [`Key ${tile.index + 1}`, tile.uses.map((u) => AI_TYPE_TITLES[u.section.type]).join(', ')];
+  if (lastOk) sub.push(`worked ${aiAgo(lastOk)}`);
+  const c = tile.check;
+  const uses = tile.uses
+    .map(({ section, key }) => {
+      const cooling = key.state === 'cooldown' && key.cooldownUntil;
+      // A key check's own failure is shown once, on the Check line below.
+      const recent = key.lastError && (!key.lastOkAt || key.lastErrorAt > key.lastOkAt) && !(c && key.lastError === c.detail);
+      const error = recent ? aiErrorHtml(p.name, key.lastHttpStatus, key.lastError, { suffix: ` (${aiAgo(key.lastErrorAt)})` }) : '';
+      return `
+        <div class="ai-key-use">
+          ${several ? `<div class="ai-key-use-title">${escapeHtml(AI_TYPE_TITLES[section.type])}</div>` : ''}
+          ${aiMeterHtml({
+            label: 'This minute · app limit',
+            used: key.requestsLastMinute,
+            limit: section.rateLimit.requestsPerMinute,
+            note: cooling ? `Paused after a 429 until ${fmtBlockTime(new Date(key.cooldownUntil).toISOString())}` : '',
+          })}
+          ${aiProviderLimitMeters(p.name, key.limits)}
+          ${error}
+        </div>`;
+    })
+    .join('');
+  const checkTone = !c ? '' : c.ok ? (c.proven ? 'ok' : 'muted') : c.httpStatus === 429 ? 'warn' : 'bad';
+  const check = c ? aiMsgHtml(checkTone, `Check: ${c.detail} (${aiAgo(c.at)})`) : '';
+  return `
+    <li class="ai-tile tone-${aiState(tile.state).tone}">
+      <div class="ai-tile-head">
+        <span class="ai-tile-icon" data-icon="key"></span>
+        <code class="ai-key-id">${escapeHtml(tile.masked)}</code>
+        ${aiBadge(tile.state)}
+      </div>
+      <div class="ai-tile-sub">${escapeHtml(sub.join(' · '))}</div>
+      ${uses}
+      ${check}
+      ${c ? aiAccountHtml(c.account) : ''}
+    </li>`;
+}
+
+function aiModelTileHtml(p, section, m, order) {
+  const key = `${p.name}:${section.type}:${m.id}`;
+  const test = aiTestResults.get(key);
+  const state = AI_STATES[m.state] ? m.state : 'unknown';
+  const when = m.state === 'working' ? `Answered ${aiAgo(m.lastOkAt)}`
+    : m.state === 'failing' ? `Failed ${aiAgo(m.lastErrorAt)}`
+      : m.state === 'missing' ? 'Not in the provider’s model list'
+        : m.listed ? 'In the provider’s list · not tried yet' : 'Not tried yet';
+  const counts = m.okCount || m.errorCount ? `${m.okCount} ok · ${m.errorCount} failed` : '';
+  const latency = m.state === 'working' && m.lastMs != null ? `${(m.lastMs / 1000).toFixed(1)} s` : '';
+  const error = m.state === 'failing' && m.lastError ? aiErrorHtml(p.name, m.lastHttpStatus, m.lastError) : '';
+  const testLine = !test ? ''
+    : test.ok ? aiMsgHtml('ok', `Test ${aiAgo(test.at)}: answered in ${(test.ms / 1000).toFixed(1)} s`)
+      : aiErrorHtml(p.name, test.httpStatus, test.error || 'No answer', { prefix: `Test ${aiAgo(test.at)}: ` });
+  return `
+    <li class="ai-tile tone-${aiState(state).tone}">
+      <div class="ai-tile-head">
+        <span class="ai-tile-order" title="Tried ${order === 1 ? 'first' : `#${order}`} on each key">#${order}</span>
+        <code class="ai-model-id">${aiModelIdHtml(m.id)}</code>
+      </div>
+      <div class="ai-tile-status">
+        ${aiBadge(state)}
+        ${latency ? `<span class="ai-figure" title="How long its last answer took">${latency}</span>` : ''}
+      </div>
+      <div class="ai-tile-sub">${escapeHtml([when, counts].filter(Boolean).join(' · '))}</div>
+      ${error}${testLine}
+      ${section.testable ? `<button type="button" class="btn btn-secondary btn-sm ai-test-btn" data-ai-test="${escapeHtml(key)}" aria-label="Test ${escapeHtml(m.id)}">Test</button>` : ''}
+    </li>`;
+}
+
+function aiProviderState(p) {
+  const states = p.sections.map((s) => s.state);
+  for (const s of ['working', 'failing', 'down', 'unknown']) if (states.includes(s)) return s;
+  return 'no-keys';
+}
+
+function aiProblemCount(p) {
+  return (
+    aiKeyTiles(p).filter((t) => AI_PROBLEM_KEYS.includes(t.state)).length +
+    p.sections.reduce((n, s) => n + s.models.filter((m) => AI_PROBLEM_MODELS.includes(m.state)).length, 0)
+  );
+}
+
+// A status breakdown as one stacked bar -- status colors, a 2px gap between
+// segments -- and a legend with every count written out.
+function aiStackHtml(parts) {
+  const shown = parts.filter((x) => x.count > 0);
+  const bar = shown.length
+    ? `<div class="ai-stack" aria-hidden="true">${shown.map((x) => `<span class="ai-stack-seg tone-${x.tone}" style="flex-grow:${x.count}" title="${escapeHtml(`${x.count} ${x.label}`)}"></span>`).join('')}</div>`
+    : '<div class="ai-stack is-empty" aria-hidden="true"></div>';
+  const legend = `<ul class="ai-legend">${shown.map((x) => `<li><span class="ai-legend-key tone-${x.tone}" aria-hidden="true"></span>${x.count} ${escapeHtml(x.label)}</li>`).join('')}</ul>`;
+  return bar + legend;
+}
+
+function aiKpiHtml({ label, value, of = null, unit = '', viz = '', sub = '' }) {
+  return `
+    <div class="ai-kpi">
+      <div class="ai-kpi-label">${escapeHtml(label)}</div>
+      <div class="ai-kpi-value">${escapeHtml(String(value))}${of != null ? `<span class="ai-kpi-of"> of ${escapeHtml(String(of))}</span>` : ''}${unit ? `<span class="ai-kpi-of"> ${escapeHtml(unit)}</span>` : ''}</div>
+      ${viz}
+      ${sub ? `<div class="ai-kpi-sub">${escapeHtml(sub)}</div>` : ''}
+    </div>`;
+}
+
+// The one limit with the least room left, across every key and type: the
+// app's own per-minute limit, and whatever the providers reported.
+function aiTightestLimit() {
+  let best = null;
+  const consider = (c) => {
+    if (!(c.limit > 0)) return;
+    const frac = Math.min(1, Math.max(0, c.used / c.limit));
+    if (!best || frac > best.frac) best = { ...c, frac };
+  };
+  for (const p of aiStatus.providers) {
+    const windows = AI_LIMIT_WINDOWS[p.name] || {};
+    for (const s of p.sections) {
+      for (const k of s.keys) {
+        const base = { provider: p, masked: k.masked };
+        consider({ ...base, what: `${AI_TYPE_TITLES[s.type].toLowerCase()} requests this minute`, used: k.requestsLastMinute, limit: s.rateLimit.requestsPerMinute });
+        for (const kind of ['requests', 'tokens']) {
+          const l = k.limits && k.limits[kind];
+          if (!l) continue;
+          const limit = Number(l.limit);
+          const remaining = Number(l.remaining);
+          if (!Number.isFinite(limit) || !Number.isFinite(remaining)) continue;
+          consider({ ...base, what: `${kind}${windows[kind] ? ` ${windows[kind]}` : ''} (${p.label}’s limit)`, used: Math.max(0, limit - remaining), limit, reset: l.reset });
+        }
+      }
+    }
+  }
+  return best;
+}
+
+function aiKpisHtml() {
+  const { providers } = aiStatus;
+  const count = (states, list) => states.filter((s) => list.includes(s)).length;
+
+  const pStates = providers.map(aiProviderState);
+  const pOk = count(pStates, ['working']);
+  const kStates = providers.flatMap((p) => aiKeyTiles(p).map((t) => t.state));
+  const kOk = count(kStates, ['working', 'verified']);
+  const mStates = providers.flatMap((p) => p.sections.flatMap((s) => s.models.map((m) => m.state)));
+  const mOk = count(mStates, ['working']);
+  const tight = aiTightestLimit();
+  const limitUsed = tight && tight.used > 0;
+
+  return `
+    <div class="ai-kpis">
+      ${aiKpiHtml({
+        label: 'Providers working',
+        value: pOk,
+        of: providers.length,
+        viz: aiStackHtml([
+          { tone: 'ok', label: 'working', count: pOk },
+          { tone: 'bad', label: 'failing', count: count(pStates, ['failing', 'down']) },
+          { tone: 'muted', label: 'not tried', count: count(pStates, ['unknown', 'no-keys']) },
+        ]),
+      })}
+      ${aiKpiHtml({
+        label: 'API keys OK',
+        value: kOk,
+        of: kStates.length,
+        viz: aiStackHtml([
+          { tone: 'ok', label: 'OK', count: kOk },
+          { tone: 'warn', label: 'cooling down', count: count(kStates, ['cooldown']) },
+          { tone: 'bad', label: 'rejected or erroring', count: count(kStates, ['invalid', 'error']) },
+          { tone: 'muted', label: 'not confirmed', count: count(kStates, ['reachable', 'unused']) },
+        ]),
+      })}
+      ${aiKpiHtml({
+        label: 'Models working',
+        value: mOk,
+        of: mStates.length,
+        viz: aiStackHtml([
+          { tone: 'ok', label: 'working', count: mOk },
+          { tone: 'bad', label: 'failing', count: count(mStates, ['failing']) },
+          { tone: 'warn', label: 'not offered', count: count(mStates, ['missing']) },
+          { tone: 'muted', label: 'not tried', count: count(mStates, ['unknown']) },
+        ]),
+      })}
+      ${aiKpiHtml({
+        label: 'Closest to a limit',
+        value: limitUsed ? `${Math.round(tight.frac * 100)}%` : '0%',
+        unit: 'used',
+        viz: `<div class="ai-meter level-${limitUsed ? aiMeterLevel(tight.frac) : 'ok'}">${aiMeterBar(limitUsed ? tight.frac : 0, limitUsed ? tight.used : 0)}</div>`,
+        sub: limitUsed
+          ? `${tight.provider.label} ${tight.masked} · ${tight.what}: ${aiNum(tight.used)} of ${aiNum(tight.limit)}${tight.reset ? ` · ${aiResetText(tight.reset)}` : ''}`
+          : 'Nothing used in the last minute — every limit has room.',
+      })}
+    </div>`;
+}
+
+function aiServiceHtml(type, icon, label) {
+  const a = aiStatus.lastAnswers[type];
+  return `
+    <li class="ai-service${a ? ' tone-ok' : ''}">
+      <span class="ai-service-icon" data-icon="${icon}"></span>
+      <div class="ai-service-body">
+        <div class="ai-service-label">${escapeHtml(label)}</div>
+        ${a
+          ? `<div class="ai-service-value">${escapeHtml(aiProviderLabel(a.provider))}</div>
+             <div class="ai-service-sub"><code>${aiModelIdHtml(a.model)}</code> · ${escapeHtml(aiAgo(a.at))}</div>`
+          : '<div class="ai-service-value is-empty">Nothing yet</div><div class="ai-service-sub">Hasn’t answered since the server started</div>'}
+      </div>
+    </li>`;
+}
+
+// The order chat tries providers in, each with how it's doing.
+function aiChainHtml() {
+  const steps = aiStatus.order.text.map((name, i) => {
+    const p = aiStatus.providers.find((x) => x.name === name);
+    const s = p && p.sections.find((x) => x.type === 'text');
+    const arrow = i ? '<span class="ai-chain-arrow" aria-hidden="true">→</span>' : '';
+    return `<li>${arrow}${aiBadge(s ? s.state : 'unknown', `${i + 1}. ${p ? p.label : name}`)}</li>`;
+  });
+  return `
+    <div class="ai-chain-wrap">
+      <span class="ai-chain-label" id="aiChainLabel">Chat tries, in order</span>
+      <ol class="ai-chain" aria-labelledby="aiChainLabel">${steps.join('')}</ol>
+    </div>`;
+}
+
+function aiNowHtml() {
+  const nothingYet = !Object.keys(aiStatus.lastAnswers).length && aiStatus.providers.every((p) => aiKeyTiles(p).every((t) => t.state === 'unused'));
+  const chain = aiChainResult
+    ? aiMsgHtml(aiChainResult.ok ? 'ok' : 'bad', aiChainResult.ok
+      ? `Test chat now (${aiAgo(aiChainResult.at)}): ${aiProviderLabel(aiChainResult.provider)} · ${aiChainResult.model} answered in ${(aiChainResult.ms / 1000).toFixed(1)} s`
+      : `Test chat now (${aiAgo(aiChainResult.at)}): no provider answered — ${aiChainResult.error}`)
+    : '';
+  return `
+    <section class="card ai-now" aria-labelledby="aiNowTitle">
+      <h2 class="ai-now-title" id="aiNowTitle">Answering now</h2>
+      <ul class="ai-services">
+        ${aiServiceHtml('text', 'chat', 'Chat & planning')}
+        ${aiServiceHtml('audio', 'mic', 'Voice (speech to text)')}
+        ${aiServiceHtml('vision', 'image', 'Images')}
+      </ul>
+      ${aiChainHtml()}
+      ${chain}
+      ${nothingYet ? aiMsgHtml('muted', 'Nothing has been used or checked since the server started. Check keys shows which keys work (no quota); Test chat now shows which model answers.') : ''}
+    </section>`;
+}
+
+function aiTabsHtml() {
+  const tab = (value, inner) =>
+    `<button type="button" class="filter-tab${aiProviderFilter === value ? ' active' : ''}" data-ai-provider="${escapeHtml(value)}">${inner}</button>`;
+  return [
+    tab('all', 'All providers'),
+    ...aiStatus.providers.map((p) => {
+      const problems = aiProblemCount(p);
+      return tab(
+        p.name,
+        `<span class="ai-tab-dot tone-${aiState(aiProviderState(p)).tone}" aria-hidden="true"></span>${escapeHtml(p.label)}${problems
+          ? `<span class="ai-tab-count">${problems}<span class="sr-only"> problem${problems === 1 ? '' : 's'}</span></span>`
+          : ''}`
+      );
+    }),
+  ].join('');
+}
+
+function aiProviderHtml(p) {
+  let keyTiles = aiKeyTiles(p);
+  if (aiProblemsOnly) keyTiles = keyTiles.filter((t) => AI_PROBLEM_KEYS.includes(t.state));
+  const roles = p.sections
+    .filter((s) => s.priority)
+    .map((s) => (s.prioritySize === 1 ? `the only one for ${AI_ROLES[s.type]}` : `#${s.priority} of ${s.prioritySize} for ${AI_ROLES[s.type]}`));
+  const modelTotal = p.sections.reduce((n, s) => n + s.models.length, 0);
+  const meta = [...roles, `${p.keyCount} key${p.keyCount === 1 ? '' : 's'}`, `${modelTotal} model${modelTotal === 1 ? '' : 's'}`].join(' · ');
+  const text = p.sections.find((s) => s.type === 'text' && s.testable);
+  const testAll = !aiProblemsOnly && text && text.keys.length && text.models.length > 1
+    ? `<button type="button" class="btn btn-ghost btn-sm" data-ai-test-all="${escapeHtml(`${p.name}:text`)}">Test all text models (${text.models.length} requests)</button>`
+    : '';
+  const keys = !p.keyCount
+    ? `<p class="ai-empty-note">No key is set for ${escapeHtml(p.label)} — add one to the backend’s environment to use it.</p>`
+    : keyTiles.length
+      ? `<div class="ai-group">
+          <h3 class="ai-group-title">API keys <span class="ai-group-note">${keyTiles.length}</span></h3>
+          <ul class="ai-tile-grid keys">${keyTiles.map((t) => aiKeyTileHtml(p, t)).join('')}</ul>
+        </div>`
+      : '';
+  const models = p.sections
+    .map((s) => {
+      let list = s.models.map((m, i) => ({ m, order: i + 1 }));
+      if (aiProblemsOnly) list = list.filter(({ m }) => AI_PROBLEM_MODELS.includes(m.state));
+      if (!list.length) return '';
+      return `
+        <div class="ai-group">
+          <h3 class="ai-group-title">${escapeHtml(AI_MODEL_GROUPS[s.type] || s.type)} <span class="ai-group-note">${list.length}${aiProblemsOnly ? '' : ' · tried in this order'}</span></h3>
+          <ul class="ai-tile-grid models">${list.map(({ m, order }) => aiModelTileHtml(p, s, m, order)).join('')}</ul>
+        </div>`;
+    })
+    .join('');
+  return `
+    <section class="card ai-provider" aria-labelledby="ai-${escapeHtml(p.name)}">
+      <div class="ai-provider-head">
+        <h2 id="ai-${escapeHtml(p.name)}">${escapeHtml(p.label)}</h2>
+        ${aiBadge(aiProviderState(p))}
+        <span class="ai-provider-meta">${escapeHtml(meta)}</span>
+        ${testAll}
+      </div>
+      ${keys}
+      ${models}
+    </section>`;
+}
+
+// The selector that finds a re-rendered control again, so a refresh never
+// drops keyboard focus.
+function aiFocusSelector(el) {
+  for (const [prop, attr] of [['aiTest', 'data-ai-test'], ['aiTestAll', 'data-ai-test-all'], ['aiProvider', 'data-ai-provider']]) {
+    if (el.dataset && el.dataset[prop]) return `[${attr}="${CSS.escape(el.dataset[prop])}"]`;
+  }
+  return el.id ? `#${CSS.escape(el.id)}` : null;
+}
+
+function renderAiStatus() {
+  const page = document.getElementById('page-ai');
+  const active = document.activeElement;
+  const focusSelector = active && page.contains(active) ? aiFocusSelector(active) : null;
+
+  document.getElementById('aiOverview').innerHTML = aiNowHtml() + aiKpisHtml();
+  document.getElementById('aiFilterBar').classList.remove('hidden');
+  document.getElementById('aiProviderTabs').innerHTML = aiTabsHtml();
+  document.getElementById('aiProblemsToggle').classList.toggle('on', aiProblemsOnly);
+  const shown = aiStatus.providers.filter(
+    (p) => (aiProviderFilter === 'all' || p.name === aiProviderFilter) && (!aiProblemsOnly || aiProblemCount(p) > 0)
+  );
+  document.getElementById('aiProviders').innerHTML = shown.length
+    ? shown.map(aiProviderHtml).join('')
+    : emptyStateHtml({
+      icon: 'checkCircle',
+      title: 'No problems',
+      message: 'Every key and model that has been used or checked is fine. Check keys or Test to look again.',
+    });
+  document.getElementById('aiFootnote').textContent =
+    `Live since the server started ${aiAgo(aiStatus.startedAt)}, and it starts over when the server restarts (the free server sleeps when idle). ` +
+    'Keys are shown masked. "App limit" is the app’s own per-key limit (providerConfig.js); provider limits are what the provider reported on its last answer.';
+  renderIcons(page);
+  if (focusSelector) {
+    const el = page.querySelector(focusSelector);
+    if (el) el.focus({ preventScroll: true });
+  }
+}
+
+async function loadAiStatusPage({ quiet = false } = {}) {
+  const dash = document.getElementById('aiDash');
+  // A reload keeps the last render (dimmed) rather than flashing empty.
+  if (aiStatus && !quiet) dash.classList.add('is-refreshing');
+  if (!aiStatus) document.getElementById('aiOverview').innerHTML = '<p class="ai-loading">Loading…</p>';
+  try {
+    aiStatus = await apiGet(`${API}/ai/status`);
+  } catch (err) {
+    dash.classList.remove('is-refreshing');
+    if (quiet && aiStatus) return; // a background refresh: keep what's on screen
+    aiStatus = null;
+    document.getElementById('aiOverview').innerHTML = emptyStateHtml({
+      icon: 'alert',
+      title: "Couldn't load the AI status",
+      message: /failed with 404/.test(err.message) ? 'The backend doesn’t have this page yet — redeploy it.' : 'Check that the backend is running, then refresh.',
+    });
+    renderIcons(document.getElementById('aiOverview'));
+    document.getElementById('aiFilterBar').classList.add('hidden');
+    document.getElementById('aiProviders').innerHTML = '';
+    document.getElementById('aiFootnote').textContent = '';
+    return;
+  }
+  dash.classList.remove('is-refreshing');
+  renderAiStatus();
+  startAiPolling();
+  // First visit since the server started: check the keys once by itself --
+  // it uses no quota, and turns "not used yet" into a real answer.
+  const checkedAny = aiStatus.providers.some((p) => aiKeyTiles(p).some((t) => t.check));
+  if (!aiAutoChecked && !checkedAny) {
+    aiAutoChecked = true;
+    runAiCheck({ auto: true });
+  }
+}
+
+function startAiPolling() {
+  if (aiPollTimer) return;
+  aiPollTimer = setInterval(() => {
+    if (!document.hidden && currentPageName() === 'ai' && !aiBusy) loadAiStatusPage({ quiet: true });
+  }, AI_POLL_MS);
+}
+
+async function runAiTest(key) {
+  const [provider, type, ...rest] = key.split(':');
+  const model = rest.join(':'); // model ids can contain ':' (e.g. ":free")
+  let result;
+  try {
+    result = await apiSend(`${API}/ai/test`, 'POST', { provider, type, model });
+  } catch (err) {
+    result = { ok: false, error: err.serverError || "Couldn't run the test." };
+  }
+  aiTestResults.set(key, { ...result, at: Date.now() });
+  return result;
+}
+
+// Runs `work` with the page's background refresh held off, and the button
+// showing `busyLabel` meanwhile.
+async function aiWithBusy(button, busyLabel, work) {
+  if (button.disabled) return;
+  aiBusy += 1;
+  const label = button.querySelector('.btn-label') || button;
+  const before = label.textContent;
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  label.textContent = busyLabel;
+  try {
+    await work();
+  } finally {
+    aiBusy -= 1;
+    // Usually re-rendered by now; if not, put it back as it was.
+    if (document.contains(button)) {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+      label.textContent = before;
+    }
+  }
+}
+
+async function runAiCheck({ auto = false } = {}) {
+  const button = document.getElementById('aiCheckBtn');
+  await aiWithBusy(button, 'Checking…', async () => {
+    try {
+      aiStatus = await apiSend(`${API}/ai/check`, 'POST');
+    } catch (err) {
+      if (!auto) showToast(err.serverError || "Couldn't check the keys — try again.", 'danger');
+      return;
+    }
+    if (currentPageName() === 'ai') renderAiStatus();
+    if (auto) return;
+    const checks = aiStatus.providers.flatMap((p) => aiKeyTiles(p).map((t) => t.check).filter(Boolean));
+    const ok = checks.filter((c) => c.ok && c.proven).length;
+    const reachable = checks.filter((c) => c.ok && !c.proven).length;
+    const bad = checks.length - ok - reachable;
+    showToast(`Checked ${checks.length} key${checks.length === 1 ? '' : 's'}: ${ok} OK${reachable ? `, ${reachable} reachable` : ''}${bad ? `, ${bad} with a problem` : ''}.`);
+  });
+}
+
+document.getElementById('aiProviders').addEventListener('click', (e) => {
+  const one = e.target.closest('[data-ai-test]');
+  const all = e.target.closest('[data-ai-test-all]');
+  if (one) {
+    const key = one.dataset.aiTest;
+    const model = key.split(':').slice(2).join(':');
+    aiWithBusy(one, 'Testing…', async () => {
+      const result = await runAiTest(key);
+      showToast(result.ok ? `${model} answered in ${(result.ms / 1000).toFixed(1)} s.` : `${model} failed: ${aiCleanError(key.split(':')[0], result.error || 'no answer')}`, result.ok ? undefined : 'danger');
+      await loadAiStatusPage();
+    });
+  } else if (all) {
+    const [provider, type] = all.dataset.aiTestAll.split(':');
+    aiWithBusy(all, 'Testing…', async () => {
+      const section = aiStatus.providers.find((p) => p.name === provider).sections.find((s) => s.type === type);
+      let ok = 0;
+      for (const m of section.models) {
+        if ((await runAiTest(`${provider}:${type}:${m.id}`)).ok) ok += 1; // one at a time: easy on the rate limit
+      }
+      showToast(`${aiProviderLabel(provider)}: ${ok} of ${section.models.length} models answered.`, ok ? undefined : 'danger');
+      await loadAiStatusPage();
+    });
+  }
+});
+
+document.getElementById('aiProviderTabs').addEventListener('click', (e) => {
+  const tab = e.target.closest('[data-ai-provider]');
+  if (!tab || !aiStatus) return;
+  aiProviderFilter = tab.dataset.aiProvider;
+  renderAiStatus();
+});
+
+document.getElementById('aiProblemsToggle').addEventListener('click', () => {
+  aiProblemsOnly = !aiProblemsOnly;
+  if (aiStatus) renderAiStatus();
+  else document.getElementById('aiProblemsToggle').classList.toggle('on', aiProblemsOnly);
+});
+
+document.getElementById('aiCheckBtn').addEventListener('click', () => runAiCheck());
+
+document.getElementById('aiTestChainBtn').addEventListener('click', (e) => {
+  aiWithBusy(e.currentTarget, 'Testing…', async () => {
+    try {
+      aiChainResult = { ...(await apiSend(`${API}/ai/test-chain`, 'POST')), at: Date.now() };
+    } catch (err) {
+      aiChainResult = { ok: false, error: err.serverError || "Couldn't run the test.", at: Date.now() };
+    }
+    showToast(aiChainResult.ok
+      ? `Chat answered by ${aiProviderLabel(aiChainResult.provider)} · ${aiChainResult.model}.`
+      : 'No provider answered the test.', aiChainResult.ok ? undefined : 'danger');
+    await loadAiStatusPage();
+  });
+});
+
+// ================================================================
 // CHAT
 // ================================================================
 
@@ -2512,7 +3244,7 @@ function renderItem(item, animate) {
 // away; "data-fill" starts the message for you to finish.
 const CHAT_EMPTY_HTML = `
   <div class="empty-feed">
-    <p>Ask Varsha anything, or tell it what you've done.</p>
+    <p>Ask Sairaa anything, or tell it what you've done.</p>
     <div class="chat-suggestions">
       <button type="button" class="chat-suggestion" data-send="What's on today?">What's on today?</button>
       <button type="button" class="chat-suggestion" data-send="What should I do next?">What should I do next?</button>
@@ -2692,7 +3424,7 @@ async function openMic() {
   }
   ctx.onstatechange = () => {
     updateWakeUi();
-    if (voice.listening && ctx.state === 'running') setVoiceStatus('Listening…');
+    if (voice.listening && ctx.state === 'running') setVoiceStatus('Listening…', 'listening');
   };
   mic.stream = stream;
   mic.ctx = ctx;
@@ -2848,13 +3580,39 @@ function playChime() {
 // A session is one back-and-forth voice conversation: listen -> transcribe
 // -> send -> speak the reply -> listen again. Started by the mic button
 // (runs until you turn it off) or by the wake word (ends by itself after a
-// quiet pause, or when you say "stop").
+// quiet pause, or when you say "stop"). The wake word never changes the page:
+// away from Chat, a small bar (the voice HUD) shows what's happening.
 
 const WAKE_SESSION_IDLE_MS = 8000;
 const END_SESSION_PATTERN = /^(stop|cancel|never ?mind|that'?s all|that is all|good ?bye|bye,? sairaa?)[.!]?$/i;
-const voice = { on: false, origin: null, id: 0, idleTimer: null, listening: false };
+// phase: 'starting' | 'listening' | 'thinking' | 'speaking'; caption: what
+// was last heard or said, for the HUD.
+const voice = { on: false, origin: null, id: 0, idleTimer: null, listening: false, phase: '', caption: '' };
 
-function setVoiceStatus(text) { voiceStatus.textContent = text; }
+function setVoiceStatus(text, phase) {
+  voiceStatus.textContent = text;
+  if (phase) voice.phase = phase;
+  renderVoiceHud();
+}
+
+function setVoiceCaption(text) {
+  voice.caption = text;
+  renderVoiceHud();
+}
+
+// Chat has its own status line under the composer, so the HUD is for every
+// other page.
+function renderVoiceHud() {
+  const hud = document.getElementById('voiceHud');
+  const show = voice.on && currentPageName() !== 'chat';
+  hud.classList.toggle('hidden', !show);
+  document.body.classList.toggle('voice-hud-open', show);
+  if (!show) return;
+  hud.dataset.phase = voice.phase;
+  document.getElementById('voiceHudStatus').textContent = voiceStatus.textContent;
+  document.getElementById('voiceHudText').textContent = voice.caption;
+}
+document.getElementById('voiceHudEnd').addEventListener('click', () => endVoiceSession());
 
 micBtn.addEventListener('click', () => (voice.on ? endVoiceSession() : startVoiceSession('manual')));
 
@@ -2867,7 +3625,8 @@ async function startVoiceSession(origin, firstRequest) {
   micBtn.classList.add('active');
   messageInput.disabled = true;
   document.querySelector('.send-btn').disabled = true;
-  setVoiceStatus('Starting microphone…');
+  voice.caption = origin === 'wake' ? 'Hi — what can I do?' : '';
+  setVoiceStatus('Starting microphone…', 'starting');
   updateWakeUi();
   try {
     await ensureMic();
@@ -2887,7 +3646,7 @@ async function startVoiceSession(origin, firstRequest) {
 function listenForTurn(id) {
   if (!voice.on || id !== voice.id || !mic.ctx) return;
   voice.listening = true;
-  setVoiceStatus(mic.ctx.state === 'running' ? 'Listening…' : 'Click anywhere on the page to start talking');
+  setVoiceStatus(mic.ctx.state === 'running' ? 'Listening…' : 'Click anywhere on the page to start talking', 'listening');
   const restartIdleTimer = () => {
     clearTimeout(voice.idleTimer);
     if (voice.origin === 'wake') {
@@ -2921,7 +3680,7 @@ function looksLikeHallucination(text) {
 
 async function handleVoiceUtterance(samples, sampleRate, id) {
   voice.listening = false;
-  setVoiceStatus('Thinking…');
+  setVoiceStatus('Thinking…', 'thinking');
   let text = '';
   try {
     text = await transcribeSamples(samples, sampleRate);
@@ -2943,10 +3702,14 @@ async function handleVoiceUtterance(samples, sampleRate, id) {
 
 async function handleVoiceRequest(text, id) {
   voice.listening = false;
-  setVoiceStatus('Thinking…');
+  voice.caption = `“${text}”`;
+  setVoiceStatus('Thinking…', 'thinking');
   const reply = await sendTextMessage(text);
   if (id !== voice.id) return;
-  if (reply) await speakReply(reply);
+  if (reply) {
+    setVoiceCaption(reply);
+    await speakReply(reply);
+  }
   if (id !== voice.id) return;
   await new Promise((r) => setTimeout(r, 300)); // let the speaker's echo die down
   listenForTurn(id);
@@ -2963,6 +3726,8 @@ function endVoiceSession() {
   messageInput.disabled = false;
   document.querySelector('.send-btn').disabled = false;
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  voice.phase = '';
+  voice.caption = '';
   setVoiceStatus('');
   if (wake.enabled) startWakeStandby();
   else releaseMic();
@@ -2972,7 +3737,7 @@ function endVoiceSession() {
 function speakReply(text) {
   return new Promise((resolve) => {
     if (!('speechSynthesis' in window)) { resolve(); return; }
-    setVoiceStatus('Speaking…');
+    setVoiceStatus('Speaking…', 'speaking');
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 1.0;
@@ -3089,9 +3854,9 @@ function matchWake(transcript) {
   return { remainder: nameOnly ? '' : remainder, autoSend: strength === 'strong' && !nameOnly && remainder.split(/\s+/).length >= 2 };
 }
 
+// Stays on whatever page is open: the conversation runs in the HUD.
 function onWakeWord(match) {
   if (voice.on) return;
-  showPage('chat');
   startVoiceSession('wake', match.autoSend ? match.remainder : '');
 }
 
@@ -3435,7 +4200,7 @@ function showWrongBackend() {
   showLoginScreen();
   const local = ['localhost', '127.0.0.1'].includes(window.location.hostname);
   setLoginError(
-    `This page is connected to a server that isn't the Varsha backend (it has no sign-in: /api/auth/me answered 404). ` +
+    `This page is connected to a server that isn't the Sairaa backend (it has no sign-in: /api/auth/me answered 404). ` +
       (local
         ? 'Check API_URL in frontend/.env — the frontend terminal says which server it is.'
         : 'Check which backend vercel.json forwards /api to, and that it runs the current backend code.')
