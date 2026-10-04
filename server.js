@@ -33,17 +33,24 @@ function normalizeApiUrl(value) {
   return `${url.origin}${url.pathname.replace(/\/+$/, '') || '/api'}`;
 }
 
+// The backend's /health, which the page's /wake redirects to (see below).
+function wakeUrl(apiUrl) {
+  return `${new URL(apiUrl).origin}/health`;
+}
+
 // The deployed site can't read .env -- Vercel forwards /api itself, per
-// vercel.json -- so a working https API_URL is copied there. A local one
-// never is: it would break the deployed site.
+// vercel.json -- so a working https API_URL is copied there, and into its
+// /wake redirect. A local one never is: it would break the deployed site.
 function syncVercel(apiUrl) {
   if (!apiUrl.startsWith('https://')) return;
   try {
     const config = JSON.parse(fs.readFileSync(VERCEL_FILE, 'utf8'));
     const rule = (config.rewrites || []).find((r) => r.source === '/api/:path*');
+    const wake = (config.redirects || []).find((r) => r.source === '/wake');
     const destination = `${apiUrl}/:path*`;
-    if (!rule || rule.destination === destination) return;
+    if (!rule || (rule.destination === destination && (!wake || wake.destination === wakeUrl(apiUrl)))) return;
     rule.destination = destination;
+    if (wake) wake.destination = wakeUrl(apiUrl);
     fs.writeFileSync(VERCEL_FILE, `${JSON.stringify(config, null, 2)}\n`);
     console.log(`vercel.json now forwards /api to ${apiUrl} -- redeploy the frontend so the live site uses it.`);
   } catch (err) {
@@ -132,6 +139,15 @@ app.use('/api', (req, res) => {
   });
   res.on('close', () => upstream.destroy());
   req.pipe(upstream);
+});
+
+// Sends the browser straight to the backend, to wake a sleeping Render
+// instance -- requests forwarded by a proxy don't always wake it. Same as the
+// /wake redirect in vercel.json.
+app.get('/wake', (req, res) => {
+  const apiUrl = currentApiUrl();
+  if (!apiUrl) return res.status(204).end();
+  res.redirect(307, wakeUrl(apiUrl));
 });
 
 app.use(express.static(__dirname));

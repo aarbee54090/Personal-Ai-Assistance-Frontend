@@ -7,5 +7,12 @@
       "source": "/api/:path*",
       "destination": "https://varshaai-r3ap.onrender.com/api/:path*"
     }
+  ],
+  "redirects": [
+    {
+      "source": "/wake",
+      "destination": "https://varshaai-r3ap.onrender.com/health",
+      "permanent": false
+    }
   ]
 }

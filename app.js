@@ -3367,6 +3367,9 @@ document.getElementById('signOutBtn').addEventListener('click', async () => {
 // (an old deploy, or a service built from another repo); 'busy' = the host
 // answered for the server -- Render's free instance asleep or waking (429
 // "hibernate-rate-limited"), or the proxy timing out on it (502/503/504).
+// Render doesn't wake a sleeping instance for requests forwarded by Vercel,
+// so the browser asks it directly via /wake (a redirect to the backend's
+// /health, set in vercel.json; server.js locally).
 const SERVER_BUSY = [429, 502, 503, 504];
 
 async function checkSignedIn() {
@@ -3389,6 +3392,7 @@ async function waitForServer() {
   let delay = 3000;
   let state = await checkSignedIn();
   while (state === 'busy') {
+    wakeServer();
     showWakingScreen(Math.round((Date.now() - started) / 1000));
     await new Promise((resolve) => setTimeout(resolve, delay));
     delay = Math.min(delay * 1.5, 15000);
@@ -3396,6 +3400,20 @@ async function waitForServer() {
   }
   hideWakingScreen();
   return state;
+}
+
+// One wake request at a time: Render holds it open while the instance boots,
+// and it's sent again only once that one has finished.
+let wakeRequest = null;
+function wakeServer() {
+  if (wakeRequest) return;
+  // no-cors: only the request matters; the (cross-site) answer isn't read.
+  wakeRequest = window
+    .fetch('/wake', { mode: 'no-cors', cache: 'no-store' })
+    .catch(() => {})
+    .finally(() => {
+      wakeRequest = null;
+    });
 }
 
 function showWakingScreen(seconds) {
