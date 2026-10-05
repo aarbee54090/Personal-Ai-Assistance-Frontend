@@ -2538,7 +2538,7 @@ function aiMeterBar(frac, used) {
 }
 
 // One limit as a meter: the fill is what's used and its color the severity
-// (violet, amber from 60%, red from 85%), on a track tinted the same hue.
+// (green, amber from 60%, red from 85%), on a track tinted the same hue.
 // The numbers are written out above the bar, which is hidden from screen
 // readers as decoration.
 function aiMeterHtml({ label, used, limit, note = '', format = aiNum }) {
