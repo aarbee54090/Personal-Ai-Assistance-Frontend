@@ -500,6 +500,11 @@
           <input type="text" id="tmTitle" placeholder="e.g. Reply to WhatsApp leads" maxlength="200" enterkeyhint="done" />
         </div>
         <div class="field">
+          <label for="tmDuration">Countdown duration (minutes)</label>
+          <input type="number" id="tmDuration" min="0" max="1440" step="1" value="0" />
+          <div class="field-hint">Set a different time limit for this task. Use 0 for no countdown.</div>
+        </div>
+        <div class="field">
           <label id="tmKindLabel">Type</label>
           <div class="filter-tabs segmented" id="tmKindTabs" role="group" aria-labelledby="tmKindLabel">
             <button type="button" class="filter-tab active" data-kind="daily">Daily</button>
