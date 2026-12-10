@@ -570,14 +570,31 @@ function isChecked(t) {
 // data-format="spent" shows "25m" instead of a clock.
 function tickTimers() {
   document.querySelectorAll('[data-since]').forEach((el) => {
-    const secs = Number(el.dataset.base || 0) + elapsedSince(el.dataset.since);
-    el.textContent = el.dataset.format === 'spent' ? fmtSpent(secs) : fmtClock(secs);
+    const elapsed = Number(el.dataset.base || 0) + elapsedSince(el.dataset.since);
+    if (el.dataset.format === 'countdown-static') { el.textContent = fmtClock(Number(el.dataset.remaining || 0)); return; }
+    if (el.dataset.format === 'countdown') {
+      const remaining = Math.max(0, Number(el.dataset.duration || 0) * 60 - elapsed);
+      el.textContent = fmtClock(remaining);
+      if (remaining <= 0 && el.dataset.taskId && !el.dataset.expiryRequested) {
+        el.dataset.expiryRequested = '1';
+        taskAction(el.dataset.taskId, 'pause').then(() => showToast('Time is up. Countdown paused.'));
+      }
+    } else {
+      el.textContent = el.dataset.format === 'spent' ? fmtSpent(elapsed) : fmtClock(elapsed);
+    }
   });
 }
 setInterval(tickTimers, 1000);
 
 function liveAttrs(since, base = 0, format = 'clock') {
   return since ? `data-since="${escapeHtml(since)}" data-base="${base}" data-format="${format}"` : '';
+}
+function countdownAttrs(task, running) {
+  if (!task.durationMinutes) return '';
+  const remaining = Math.max(0, task.durationMinutes * 60 - (task.sessionSeconds || 0) - (running ? task.runningSeconds || 0 : 0));
+  return running
+    ? `data-since="${escapeHtml(task.timerStartedAt)}" data-base="${task.sessionSeconds || 0}" data-format="countdown" data-duration="${task.durationMinutes}" data-task-id="${task._id}"`
+    : `data-format="countdown-static" data-remaining="${remaining}"`;
 }
 
 // The running timer stays visible in the top bar on every page -- or, when
@@ -596,9 +613,19 @@ function renderTimerPill() {
   if (running) {
     time.dataset.since = running.timerStartedAt;
     time.dataset.base = running.sessionSeconds || 0;
+    if (running.durationMinutes) {
+      time.dataset.format = 'countdown';
+      time.dataset.duration = running.durationMinutes;
+      time.dataset.taskId = running._id;
+    } else {
+      time.dataset.format = 'clock';
+      delete time.dataset.duration;
+      delete time.dataset.taskId;
+    }
   } else {
     delete time.dataset.since;
-    time.textContent = fmtClock(task.sessionSeconds);
+    time.textContent = task.durationMinutes ? fmtClock(Math.max(0, task.durationMinutes * 60 - task.sessionSeconds)) : fmtClock(task.sessionSeconds);
+    if (task.durationMinutes) { time.dataset.format = 'countdown-static'; time.dataset.remaining = Math.max(0, task.durationMinutes * 60 - task.sessionSeconds); }
   }
   document.getElementById('timerPillTitle').textContent = task.title;
   pill.setAttribute('aria-label', `Timer ${running ? 'running' : `paused at ${fmtClock(task.sessionSeconds)}`} on ${task.title}. Open Today.`);
@@ -926,7 +953,7 @@ function renderFocusCard(data) {
       ${missedTagHtml(task)}
     </div>
     ${task.notes ? `<p class="focus-notes">${escapeHtml(task.notes)}</p>` : ''}
-    <div class="focus-timer${running ? ' running' : ''}${paused ? ' paused' : ''}" role="timer" aria-label="${paused ? 'Session, paused' : 'Current session'}" ${liveAttrs(running && task.timerStartedAt, sessionSecs)}>${fmtClock(sessionSecs + task.runningSeconds)}</div>
+    <div class="focus-timer${running ? ' running' : ''}${paused ? ' paused' : ''}" role="timer" aria-label="${paused ? 'Session, paused' : 'Current session'}" ${countdownAttrs(task, running)}>${task.durationMinutes ? fmtClock(Math.max(0, task.durationMinutes * 60 - sessionSecs - (running ? task.runningSeconds : 0))) : fmtClock(sessionSecs + task.runningSeconds)}</div>
     <div class="focus-timer-meta">
       Today on this <strong ${liveAttrs(running && task.timerStartedAt, todaySecs, 'spent')}>${fmtSpent(todaySecs + task.runningSeconds)}</strong>
       · Total <strong ${liveAttrs(running && task.timerStartedAt, task.totalSeconds, 'spent')}>${fmtSpent(task.totalSeconds + task.runningSeconds)}</strong>
@@ -1143,6 +1170,7 @@ function openTaskModal(task, prefill = null) {
   document.getElementById('tmDeleteBtn').style.display = task ? 'inline-flex' : 'none';
   document.getElementById('tmTitle').value = task ? task.title : (prefill && prefill.title) || '';
   document.getElementById('tmNotes').value = task ? task.notes || '' : '';
+  document.getElementById('tmDuration').value = task ? task.durationMinutes || 0 : 0;
 
   setTaskKind(task ? task.kind : (prefill && prefill.kind) || 'daily');
   document.getElementById('tmRepeat').value = task && task.kind === 'daily' ? task.repeat : 'once';
@@ -1189,7 +1217,12 @@ document.getElementById('tmSaveBtn').addEventListener('click', (e) => withBusy(e
     setFieldError(document.getElementById('tmTitle'), 'Give the task a title.');
     return;
   }
-  const payload = { title, notes: document.getElementById('tmNotes').value, kind: tmKind };
+  const durationMinutes = Number(document.getElementById('tmDuration').value || 0);
+  if (!Number.isInteger(durationMinutes) || durationMinutes < 0 || durationMinutes > 1440) {
+    setFieldError(document.getElementById('tmDuration'), 'Enter a whole number from 0 to 1440 minutes.');
+    return;
+  }
+  const payload = { title, notes: document.getElementById('tmNotes').value, kind: tmKind, durationMinutes };
   if (tmKind === 'daily') {
     payload.repeat = document.getElementById('tmRepeat').value;
     if (payload.repeat === 'once') payload.date = document.getElementById('tmDate').value || localDateString();
