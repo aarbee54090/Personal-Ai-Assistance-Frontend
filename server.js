@@ -1,7 +1,5 @@
-// Frontend server: the static files, plus the page's /api calls forwarded to
-// the one backend named by API_URL in .env. The browser only ever talks to
-// this server, so the login cookie stays first-party whichever backend that
-// is -- the same way vercel.json forwards /api on the deployed site.
+// Frontend server: serves static files and forwards /api calls to the backend
+// named by API_URL in .env. Authentication is disabled in this local-first version.
 // Run it next to the backend: `npm run dev` in each folder.
 
 const fs = require('fs');
@@ -58,18 +56,16 @@ function syncVercel(apiUrl) {
   }
 }
 
-// Says in this terminal whether API_URL really is this app's backend: that
-// answers /auth/me with 401 (signed out), never 404. Only a backend that
-// passes is copied into vercel.json.
+// Check that API_URL points to this app's backend before syncing Vercel rewrites.
 async function checkBackend(apiUrl) {
   try {
-    const res = await fetch(`${apiUrl}/auth/me`, { signal: AbortSignal.timeout(60000) });
-    if (res.status === 401 || res.status === 200) {
+    const res = await fetch(`${apiUrl}/health`, { signal: AbortSignal.timeout(60000) });
+    if (res.ok) {
       console.log(`Backend OK: ${apiUrl}`);
       syncVercel(apiUrl);
     } else {
       console.warn(
-        `${apiUrl} doesn't look like this app's backend (GET /auth/me answered ${res.status}). ` +
+        `${apiUrl} doesn't look like this app's backend (GET /health answered ${res.status}). ` +
           'It is an older deploy, or a service built from another repo -- on Render, check the repository ' +
           'and branch it deploys. Or fix API_URL in .env. vercel.json is left as it is.'
       );

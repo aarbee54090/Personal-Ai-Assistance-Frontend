@@ -1,16 +1,11 @@
 // Backend URL: always /api on this site. Locally, server.js forwards it to
-// API_URL in frontend/.env; deployed, vercel.json forwards it (server.js
-// copies a working https API_URL there). The browser only ever talks to one
-// site, so the login cookie stays first-party whichever backend it is.
+// API_URL in frontend/.env; deployed, vercel.json forwards it.
 const API = '/api';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
-// Every backend call goes through here: it sends the login cookie, and a 401
-// (signed out, or the session expired) brings up the sign-in screen.
+// No account or login is required in this personal, local-first version.
 async function apiFetch(url, options = {}) {
-  const res = await window.fetch(url, { ...options, credentials: 'include' });
-  if (res.status === 401) showLoginScreen();
-  return res;
+  return window.fetch(url, options);
 }
 
 // ---------- Icons (inline SVG, Feather-style, no external dependency) ----------
@@ -4063,122 +4058,41 @@ document.getElementById('wakePill').addEventListener('click', () => {
 });
 
 // ================================================================
-// SIGN IN / SIGN OUT
+// SERVER STARTUP (no login required)
 // ================================================================
-// One account, created on the server with scripts/create-user.js. The
-// session lives in an HttpOnly cookie this page can't read, so the server is
-// the only judge of "signed in": /auth/me at start-up, and any 401 later.
-
-let currentUser = null;
-
-function showLoginScreen() {
-  const screen = document.getElementById('loginScreen');
-  if (!screen.classList.contains('hidden')) return;
-  document.querySelector('.app-shell').inert = true;
-  screen.classList.remove('hidden');
-  document.getElementById('loginEmail').focus();
-}
-
-function setLoginError(message) {
-  const el = document.getElementById('loginError');
-  el.textContent = message || '';
-  el.classList.toggle('hidden', !message);
-}
-
-document.getElementById('loginForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const email = document.getElementById('loginEmail').value.trim();
-  const password = document.getElementById('loginPassword').value;
-  if (!email || !password) {
-    setLoginError('Enter your email and password.');
-    return;
-  }
-  const button = document.getElementById('loginSubmit');
-  button.disabled = true;
-  setLoginError('');
-  try {
-    // Plain fetch, not apiFetch: a 401 here means "wrong password".
-    const res = await window.fetch(`${API}/auth/login`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ email, password }),
-    });
-    if (res.ok) {
-      location.reload(); // start the app fresh, signed in
-      return;
-    }
-    const data = await res.json().catch(() => null);
-    setLoginError((data && data.error) || 'Could not sign in — try again.');
-  } catch (err) {
-    setLoginError("Can't reach the server — check your connection and try again.");
-  }
-  button.disabled = false;
-  document.getElementById('loginPassword').select();
-});
-
-document.getElementById('signOutBtn').addEventListener('click', async () => {
-  try {
-    await window.fetch(`${API}/auth/logout`, { method: 'POST', credentials: 'include' });
-  } catch (err) {
-    // The reload below asks the server again either way.
-  }
-  location.reload();
-});
-
-// 'in' = signed in, or the server can't be reached (then each view shows its
-// own "couldn't load" state); 'out' = show the sign-in screen; 'wrong' = the
-// server at /api has no sign-in route at all, so it isn't this app's backend
-// (an old deploy, or a service built from another repo); 'busy' = the host
-// answered for the server -- Render's free instance asleep or waking (429
-// "hibernate-rate-limited"), or the proxy timing out on it (502/503/504).
-// Render doesn't wake a sleeping instance for requests forwarded by Vercel,
-// so the browser asks it directly via /wake (a redirect to the backend's
-// /health, set in vercel.json; server.js locally).
 const SERVER_BUSY = [429, 502, 503, 504];
 
-async function checkSignedIn() {
+async function checkServer() {
   try {
-    const res = await window.fetch(`${API}/auth/me`, { credentials: 'include' });
-    if (res.status === 401) return 'out';
-    if (res.status === 404) return 'wrong';
+    const res = await window.fetch(`${API}/health`, { cache: 'no-store' });
     if (SERVER_BUSY.includes(res.status)) return 'busy';
-    if (res.ok) currentUser = (await res.json()).user;
-    return 'in';
+    return res.ok ? 'ready' : 'wrong';
   } catch (err) {
-    return 'in';
+    return 'busy';
   }
 }
 
-// Asks again until the server itself answers, showing the waking screen
-// meanwhile -- instead of starting the app into a "couldn't load" on every page.
 async function waitForServer() {
   const started = Date.now();
   let delay = 3000;
-  let state = await checkSignedIn();
+  let state = await checkServer();
   while (state === 'busy') {
     wakeServer();
     showWakingScreen(Math.round((Date.now() - started) / 1000));
     await new Promise((resolve) => setTimeout(resolve, delay));
     delay = Math.min(delay * 1.5, 15000);
-    state = await checkSignedIn();
+    state = await checkServer();
   }
   hideWakingScreen();
   return state;
 }
 
-// One wake request at a time: Render holds it open while the instance boots,
-// and it's sent again only once that one has finished.
 let wakeRequest = null;
 function wakeServer() {
   if (wakeRequest) return;
-  // no-cors: only the request matters; the (cross-site) answer isn't read.
-  wakeRequest = window
-    .fetch('/wake', { mode: 'no-cors', cache: 'no-store' })
+  wakeRequest = window.fetch('/wake', { mode: 'no-cors', cache: 'no-store' })
     .catch(() => {})
-    .finally(() => {
-      wakeRequest = null;
-    });
+    .finally(() => { wakeRequest = null; });
 }
 
 function showWakingScreen(seconds) {
@@ -4195,42 +4109,17 @@ function hideWakingScreen() {
   document.querySelector('.app-shell').inert = false;
 }
 
-// Says so on the sign-in screen instead of letting every page fail with 404s.
-function showWrongBackend() {
-  showLoginScreen();
-  const local = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-  setLoginError(
-    `This page is connected to a server that isn't the Sairaa backend (it has no sign-in: /api/auth/me answered 404). ` +
-      (local
-        ? 'Check API_URL in frontend/.env — the frontend terminal says which server it is.'
-        : 'Check which backend vercel.json forwards /api to, and that it runs the current backend code.')
-  );
-  document.getElementById('loginSubmit').disabled = true;
-}
-
-// ================================================================
-// INITIAL LOAD
-// ================================================================
-
-// Deferred to DOMContentLoaded so gts.js (loaded after this file) has run
-// and its page loaders exist before a #leads/#content URL is opened.
-// Nothing loads (and nothing polls) until the server says we're signed in.
 document.addEventListener('DOMContentLoaded', async () => {
   renderIcons(document);
   const state = await waitForServer();
   if (state === 'wrong') {
-    showWrongBackend();
-    return;
-  }
-  if (state === 'out') {
-    showLoginScreen();
+    showToast('The connected backend did not respond to the health check.', 'danger');
     return;
   }
   startApp();
 });
 
 function startApp() {
-  document.getElementById('accountEmail').textContent = currentUser ? currentUser.email : '';
   renderTodayHeader();
   // Open the page named in the URL (#tasks, #finance...), e.g. after a
   // refresh -- Today when there's none. Opening a page loads it.
