@@ -303,6 +303,7 @@
             </div>
           </div>
 
+          <div class="note-folders" id="noteFolders" aria-label="Note folders"></div>
           <div class="filter-bar">
             <div class="search-input-wrap">
               <span class="icon icon-sm" data-icon="search"></span>
@@ -602,6 +603,16 @@
         <div class="field">
           <label for="nmTitle">Title</label>
           <input type="text" id="nmTitle" placeholder="e.g. Wifi password" />
+        </div>
+        <div class="field">
+          <label for="nmCategory">Folder</label>
+          <select id="nmCategory">
+            <option value="business">Business</option>
+            <option value="personal">Personal</option>
+            <option value="ideas">Ideas</option>
+            <option value="finance">Finance</option>
+            <option value="general">General</option>
+          </select>
         </div>
         <div class="field">
           <label for="nmContent">Content</label>
