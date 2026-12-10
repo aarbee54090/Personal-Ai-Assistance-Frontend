@@ -728,6 +728,13 @@ input, select, textarea { font-family: inherit; color: inherit; }
 .progress-fill { height: 100%; background: linear-gradient(90deg, var(--primary-strong), var(--primary)); border-radius: 999px; }
 
 /* ---------- Notes ---------- */
+.note-folders { display: flex; flex-wrap: wrap; gap: 8px; }
+.note-folder { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-secondary); font-size: 12.5px; cursor: pointer; }
+.note-folder [data-icon] { display: inline-flex; width: 15px; height: 15px; }
+.note-folder svg { width: 15px; height: 15px; }
+.note-folder.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-text); }
+.note-folder-count { color: var(--text-tertiary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.note-folder.active .note-folder-count { color: var(--primary-text); }
 .note-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); align-items: start; }
 .note-card {
   background: var(--surface);
@@ -756,6 +763,7 @@ input, select, textarea { font-family: inherit; color: inherit; }
   overflow: hidden;
 }
 .note-card-meta { font-size: 12px; color: var(--text-tertiary); }
+.note-category-tag { color: var(--primary-text); }
 #nmContent { resize: vertical; min-height: 180px; font-family: inherit; line-height: 1.5; }
 
 /* ---------- Finance ---------- */
