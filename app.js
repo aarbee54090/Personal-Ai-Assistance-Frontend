@@ -2083,7 +2083,7 @@ document.getElementById('nmSaveBtn').addEventListener('click', (e) => withBusy(e
       await apiSend(`${API}/notes/${editingNoteId}`, 'PATCH', { title, content, pinned: notePinOn, category });
       showToast('Note updated.');
     } else {
-      await apiSend(`${API}/notes`, 'POST', { title, content, pinned: notePinOn });
+      await apiSend(`${API}/notes`, 'POST', { title, content, pinned: notePinOn, category });
       showToast('Note saved.');
     }
     closeNoteModal();
