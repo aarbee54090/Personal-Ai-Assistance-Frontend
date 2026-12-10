@@ -1951,6 +1951,32 @@ let noteSearch = '';
 let noteSearchTimer = null;
 let editingNoteId = null;
 let notePinOn = false;
+let activeNoteFolder = 'all';
+const NOTE_FOLDERS = [
+  { id: 'all', label: 'All notes', icon: 'files' },
+  { id: 'business', label: 'Business', icon: 'briefcase-business' },
+  { id: 'personal', label: 'Personal', icon: 'user' },
+  { id: 'ideas', label: 'Ideas', icon: 'lightbulb' },
+  { id: 'finance', label: 'Finance', icon: 'wallet' },
+  { id: 'general', label: 'General', icon: 'folder' },
+];
+function noteCategory(note) { return NOTE_FOLDERS.some((f) => f.id === note.category) ? note.category : 'general'; }
+function renderNoteFolders() {
+  const host = document.getElementById('noteFolders');
+  const counts = cachedNotes.reduce((all, note) => { const key = noteCategory(note); all[key] = (all[key] || 0) + 1; return all; }, {});
+  host.innerHTML = NOTE_FOLDERS.map((folder) => {
+    const count = folder.id === 'all' ? cachedNotes.length : counts[folder.id] || 0;
+    return `<button type="button" class="note-folder${activeNoteFolder === folder.id ? ' active' : ''}" data-note-folder="${folder.id}" aria-pressed="${activeNoteFolder === folder.id}"><span data-icon="${folder.icon}"></span><span>${folder.label}</span><span class="note-folder-count">${count}</span></button>`;
+  }).join('');
+  renderIcons(host);
+}
+document.getElementById('noteFolders').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-note-folder]');
+  if (!button) return;
+  activeNoteFolder = button.dataset.noteFolder;
+  renderNoteFolders();
+  renderNoteGrid();
+});
 
 function fmtShortDate(iso) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -1973,17 +1999,19 @@ async function loadNotesPage() {
   }
   if (seq !== notesLoadSeq) return;
   cachedNotes = notes;
+  renderNoteFolders();
   renderNoteGrid();
 }
 
 function renderNoteGrid() {
   const container = document.getElementById('noteGridContainer');
   container.innerHTML = '';
+  const visibleNotes = cachedNotes.filter((note) => activeNoteFolder === 'all' || noteCategory(note) === activeNoteFolder);
 
-  if (!cachedNotes.length) {
+  if (!visibleNotes.length) {
     container.innerHTML = emptyStateHtml({
       icon: 'note',
-      title: noteSearch ? 'No notes match' : 'No notes yet',
+      title: noteSearch ? 'No notes match' : activeNoteFolder !== 'all' ? `No ${NOTE_FOLDERS.find((f) => f.id === activeNoteFolder).label.toLowerCase()} notes yet` : 'No notes yet',
       message: noteSearch ? 'Try a different search.' : 'Write one here, or tell Sairaa "note that…" in Chat.',
       actionLabel: noteSearch ? null : 'New note',
       actionId: 'notesEmptyCreateBtn',
@@ -1994,7 +2022,7 @@ function renderNoteGrid() {
     return;
   }
 
-  cachedNotes.forEach((n) => {
+  visibleNotes.forEach((n) => {
     const card = document.createElement('div');
     card.className = 'note-card';
     card.setAttribute('role', 'button');
@@ -2006,7 +2034,7 @@ function renderNoteGrid() {
         <span>${escapeHtml(n.title)}</span>
       </div>
       ${n.content ? `<div class="note-card-content">${escapeHtml(n.content)}</div>` : ''}
-      <div class="note-card-meta">Edited ${fmtShortDate(n.updatedAt)}</div>
+      <div class="note-card-meta"><span class="note-category-tag">${NOTE_FOLDERS.find((f) => f.id === noteCategory(n)).label}</span> · Edited ${fmtShortDate(n.updatedAt)}</div>
     `;
     card.addEventListener('click', () => openNoteModal(n));
     container.appendChild(card);
@@ -2026,6 +2054,7 @@ function openNoteModal(note) {
   document.getElementById('nmDeleteBtn').style.display = note ? 'inline-flex' : 'none';
   document.getElementById('nmTitle').value = note ? note.title : '';
   document.getElementById('nmContent').value = note ? note.content : '';
+  document.getElementById('nmCategory').value = note ? noteCategory(note) : (activeNoteFolder !== 'all' ? activeNoteFolder : 'general');
   setNotePin(!!(note && note.pinned));
   document.getElementById('noteModalBackdrop').classList.remove('hidden');
 }
@@ -2040,6 +2069,7 @@ document.getElementById('nmCancelBtn').addEventListener('click', closeNoteModal)
 document.getElementById('nmSaveBtn').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
   const title = document.getElementById('nmTitle').value.trim();
   const content = document.getElementById('nmContent').value;
+  const category = document.getElementById('nmCategory').value;
   if (!title && !content.trim()) {
     setFieldError(document.getElementById('nmTitle'), 'Write a title or some content first.');
     return;
@@ -2050,10 +2080,10 @@ document.getElementById('nmSaveBtn').addEventListener('click', (e) => withBusy(e
         setFieldError(document.getElementById('nmTitle'), 'A saved note needs a title.');
         return;
       }
-      await apiSend(`${API}/notes/${editingNoteId}`, 'PATCH', { title, content, pinned: notePinOn });
+      await apiSend(`${API}/notes/${editingNoteId}`, 'PATCH', { title, content, pinned: notePinOn, category });
       showToast('Note updated.');
     } else {
-      await apiSend(`${API}/notes`, 'POST', { title, content, pinned: notePinOn });
+      await apiSend(`${API}/notes`, 'POST', { title, content, pinned: notePinOn, category });
       showToast('Note saved.');
     }
     closeNoteModal();
