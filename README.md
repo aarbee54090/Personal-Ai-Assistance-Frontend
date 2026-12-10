@@ -89,14 +89,15 @@ per `vercel.json`. When an `https` `API_URL` passes that check, `server.js`
 writes it into `vercel.json` for you -- commit and redeploy the frontend to
 use it live. A local address is never copied there.
 
-## Signing in
+## No login required
 
-The app opens on a sign-in screen until the backend says you're signed in
-(`GET /api/auth/me`). The account is created on the backend with
-`node scripts/create-user.js` (see the backend README); there's no signup page.
-Every API call goes through `apiFetch()` in `app.js`, which sends the
-session cookie and brings the sign-in screen back on any 401. **Sign out** is
-in Settings → Account.
+The app opens directly into the workspace. No email, password, account
+creation, or login cookie is required. The frontend checks `GET /api/health`
+and waits for the backend to wake if it is temporarily unavailable.
+
+This is an unauthenticated local-use setup. If the backend is publicly
+accessible, anyone who can reach it may be able to access or modify the data.
+Keep it local and do not expose it to the internet with private data.
 
 ## Why two servers instead of one
 
